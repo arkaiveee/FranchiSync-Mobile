@@ -1,0 +1,81 @@
+{
+  "expo": {
+    "name": "FranchiSync",
+    "slug": "ifranchise-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/app_logo.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/welcomepage.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#C8FFBC"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.franchisync.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "FranchiSync uses your camera to scan your ID and take a verification selfie.",
+        "NSPhotoLibraryUsageDescription": "FranchiSync accesses your photo library so you can upload ID images."
+      }
+    },
+    "android": {
+      "package": "com.franchisync.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/app_logo.png",
+        "backgroundColor": "#C8FFBC"
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "YOUR_GOOGLE_MAPS_API_KEY_HERE"
+        }
+      }
+    },
+    "plugins": [
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow iFranchise to use your location for delivery."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/logo.png",
+          "color": "#ffffff"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow FranchiSync to access your photos to upload ID images.",
+          "cameraPermission": "Allow FranchiSync to access your camera to scan IDs and take selfies."
+        }
+      ],
+      "expo-document-picker",
+      "expo-audio",
+      "expo-asset"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "ac59ab1e-4311-4432-b264-8afbec9e1eb2"
+      }
+    }
+  }
+}
