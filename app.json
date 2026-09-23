@@ -14,9 +14,10 @@
     "assetBundlePatterns": [
       "**/*"
     ],
-    "ios": {
+       "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.franchisync.app",
+      "buildNumber": "20",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "FranchiSync uses your camera to scan your ID and take a verification selfie.",

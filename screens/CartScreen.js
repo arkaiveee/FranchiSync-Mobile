@@ -13,6 +13,7 @@ import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import NotificationBell from './NotificationBell';
 
 const { width } = require("react-native").Dimensions.get("window");
 const CART_KEY = "@cart_orders";
@@ -266,9 +267,12 @@ export default function CartScreen({ navigation }) {
               <Text style={s.eyebrow}>IFRANCHISE</Text>
               <Text style={s.headerTitle}>My Cart</Text>
             </View>
-            <View style={s.countChip}>
-              <Text style={s.countTxt}>{items.length} {items.length === 1 ? "item" : "items"}</Text>
-            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+  <View style={s.countChip}>
+    <Text style={s.countTxt}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
+  </View>
+  <NotificationBell />
+</View>
           </View>
         </LinearGradient>
       </Animated.View>

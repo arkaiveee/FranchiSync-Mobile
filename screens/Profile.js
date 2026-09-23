@@ -35,6 +35,7 @@ import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import NotificationBell from './NotificationBell';
 
 const { width } = Dimensions.get("window");
 
@@ -379,7 +380,7 @@ export default function ProfileScreen({ navigation }) {
   const [confirmPwVisible, setConfirmPwVisible] = useState(false);
   const [pwChangedCardVisible, setPwChangedCardVisible] = useState(false);
   const [showLogoutCard, setShowLogoutCard] = useState(false);
-
+const [brand, setBrand] = useState("");
   const [orderCounts, setOrderCounts] = useState({ toShip: 0, shipping: 0, received: 0 });
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [showFullMap, setShowFullMap] = useState(false);
@@ -507,10 +508,14 @@ export default function ProfileScreen({ navigation }) {
       try {
         const userId = await AsyncStorage.getItem("userId");
         if (!userId) return;
-        const user = await apiFetch(`/api/users/${userId}`, { method: "GET" });
-        const normalized = normalizeProfile(user);
-        setOriginalData(normalized);
-        setDraftData(normalized);
+       const userStr = await AsyncStorage.getItem("@user");
+      const cachedUser = userStr ? JSON.parse(userStr) : null;
+      setBrand(cachedUser?.brand || "");
+
+      const user = await apiFetch(`/api/users/${userId}`, { method: "GET" });
+      const normalized = normalizeProfile(user);
+      setOriginalData(normalized);
+      setDraftData(normalized);
 if (Device.isDevice) {
   try {
     const { status } = await Notifications.requestPermissionsAsync();
@@ -768,7 +773,15 @@ if (Device.isDevice) {
           ))}
 
           <View style={s.headerTop}>
-            <View style={s.avatarWrap}>
+  <TouchableOpacity
+    style={s.backBtn}
+    onPress={() => navigation.goBack()}
+    activeOpacity={0.8}
+  >
+    <Ionicons name="chevron-back" size={19} color={T.white} />
+  </TouchableOpacity>
+
+  <View style={s.avatarWrap}>
               <LinearGradient colors={['rgba(255,255,255,0.35)', 'rgba(255,255,255,0.15)']} style={s.avatarRing}>
                 <View style={s.avatarInner}>
                   <Text style={s.avatarInitials}>
@@ -779,17 +792,13 @@ if (Device.isDevice) {
             </View>
 
             <View style={{ flex: 1, marginLeft: 14 }}>
-              <Text style={s.eyebrow}>IFRANCHISE</Text>
-              <Text style={s.headerName}>
-                {originalData.firstName ? `${originalData.firstName} ${originalData.lastName}` : "Loading..."}
-              </Text>
-              <Text style={s.headerRole}>{originalData.role || "—"}</Text>
-            </View>
-{/*
-            <View style={s.liveChip}>
-              <PulseRing color="rgba(255,255,255,0.9)" />
-              <Text style={s.liveTxt}>LIVE</Text>
-            </View>*/}
+  <Text style={s.eyebrow}>{brand ? brand.toUpperCase() : "IFRANCHISE"}</Text>
+  <Text style={s.headerName}>
+    {originalData.firstName ? `${originalData.firstName} ${originalData.lastName}` : "Loading..."}
+  </Text>
+  <Text style={s.headerRole}>{originalData.role || "—"}</Text>
+</View>
+<NotificationBell borderColor="#b9822a" />
           </View>
         </LinearGradient>
       </Animated.View>
@@ -845,10 +854,9 @@ if (Device.isDevice) {
               <RenderInput label="Last Name"  value={draftData.lastName}  field="lastName"  half isEditing={isEditingInfo} handleChange={handleChange} />
             </View>
             <View style={s.row}>
-            <RenderInput label="Role" value={draftData.role} field="role" half isEditing={false} isLocked={true} handleChange={handleChange} />
-            <RenderInput label="Age"  value={String(draftData.age ?? "")} field="age" half keyboardType="numeric" isEditing={isEditingInfo} handleChange={handleChange} />
-          </View>
-          <RenderInput label="Branch" value={draftData.branch || '—'} field="branch" isEditing={false} isLocked={true} handleChange={handleChange} />
+  <RenderInput label="Role" value={draftData.role} field="role" half isEditing={false} isLocked={true} handleChange={handleChange} />
+  <RenderInput label="Branch" value={draftData.branch || '—'} field="branch" half isEditing={false} isLocked={true} handleChange={handleChange} />
+</View>
          <RenderInput
   label="Contact No."
   value={draftData.contactNumber}
@@ -1192,4 +1200,15 @@ const s = StyleSheet.create({
   fullMapBottom: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.white, paddingHorizontal: 18, paddingVertical: 16, borderTopWidth: 1, borderTopColor: T.border, paddingBottom: Platform.OS === 'ios' ? 32 : 16 },
   fullMapAddress: { flex: 1, fontSize: 13, color: T.ink, fontFamily: MONO },
   fullMapLocBtn: { position: 'absolute', bottom: Platform.OS === 'ios' ? 110 : 90, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: T.green800, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 5 },
+    backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.35)",
+    marginRight: 12,
+  },
 });

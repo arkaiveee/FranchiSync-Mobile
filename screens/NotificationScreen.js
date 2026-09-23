@@ -466,6 +466,10 @@ function NotifRow({ item, onRead, navigation, delay = 0 }) {
     }
   };
 
+const handleLowStockItemPress = (ing) => {
+  navigation.navigate("Shop", { openItemName: ing.name });
+};
+
   const handlePress = () => {
     onRead(item.id);
 
@@ -603,19 +607,24 @@ function NotifRow({ item, onRead, navigation, delay = 0 }) {
                       </TouchableOpacity>
 
                       {!isCollapsed &&
-                        group.items.map((ing, i) => (
-                          <View key={`${group.label}-${i}`} style={s.lowStockRow}>
-                            <View style={{ flex: 1 }}>
-                              <Text style={s.lowStockName}>{ing.name}</Text>
-                            </View>
+  group.items.map((ing, i) => (
+    <TouchableOpacity
+      key={`${group.label}-${i}`}
+      activeOpacity={0.7}
+      onPress={() => handleLowStockItemPress(ing)}
+      style={s.lowStockRow}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={s.lowStockName}>{ing.name}</Text>
+      </View>
 
-                            <View style={s.lowStockBadge}>
-                              <Text style={s.lowStockStock}>
-                                {ing.stock} / {ing.min_stock} {ing.unit}
-                              </Text>
-                            </View>
-                          </View>
-                        ))}
+      <View style={s.lowStockBadge}>
+        <Text style={s.lowStockStock}>
+          {ing.stock} / {ing.min_stock} {ing.unit}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  ))}
                     </View>
                   );
                 })
@@ -1227,9 +1236,17 @@ export default function NotificationsScreen({ navigation, route }) {
           ))}
 
           <View style={s.headerTop}>
-            <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={s.eyebrow}>IFRANCHISE</Text>
-              <Text style={s.headerTitle}>Notifications</Text>
+  <TouchableOpacity
+    style={s.backBtn}
+    onPress={() => navigation.goBack()}
+    activeOpacity={0.8}
+  >
+    <Ionicons name="chevron-back" size={19} color={T.white} />
+  </TouchableOpacity>
+
+  <View style={{ flex: 1, paddingRight: 12 }}>
+    <Text style={s.eyebrow}>IFRANCHISE</Text>
+    <Text style={s.headerTitle}>Notifications</Text>
               <Text style={s.headerSubtitle}>
                 {unreadCount > 0
                   ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`
@@ -1465,6 +1482,17 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.13)",
     alignItems: "center",
     justifyContent: "center",
+  },
+    backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+    marginRight: 10,
   },
 
   // Header — same structure as Announcement screen

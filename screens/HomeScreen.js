@@ -241,9 +241,13 @@ export default function HomeScreen({ navigation }) {
       try {
         const userId = await AsyncStorage.getItem('userId');
         if (!userId) return;
-        fetchAndShow(userId);
-        const data = await apiFetch(`/api/users/${userId}`, { method: 'GET' });
-        setUser(data);
+         const userStr = await AsyncStorage.getItem('@user');
+      const cachedUser = userStr ? JSON.parse(userStr) : null;
+      setBrand(cachedUser?.brand || "");
+
+      fetchAndShow(userId);
+      const data = await apiFetch(`/api/users/${userId}`, { method: 'GET' });
+      setUser(data);
 
         const notifs = await apiFetch(`/notifications?userId=${userId}`, { method: 'GET' });
         if (Array.isArray(notifs)) {
@@ -256,6 +260,7 @@ export default function HomeScreen({ navigation }) {
     loadUser();
   }, []);
   const userBranch = (user?.branch || '').trim();
+  const [brand, setBrand] = useState("");
 
   // ── Transactions ──
   const [transactions, setTransactions] = useState([]);
@@ -574,7 +579,7 @@ export default function HomeScreen({ navigation }) {
           ))}
           <View style={s.headerTop}>
             <View>
-              <Text style={s.eyebrow}>IFRANCHISE</Text>
+             <Text style={s.eyebrow}>{brand ? brand.toUpperCase() : "IFRANCHISE"}</Text>
               <Text style={s.headerTitle}>Welcome back</Text>
               {user ? (
                 <Text style={s.headerSub}>

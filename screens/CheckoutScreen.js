@@ -21,6 +21,7 @@ import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import NotificationBell from './NotificationBell';
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
 const { width } = require('react-native').Dimensions.get('window');
 
@@ -956,9 +957,12 @@ export default function CheckoutScreen({ navigation, route }) {
                 <Text style={s.eyebrow}>IFRANCHISE</Text>
                 <Text style={s.headerTitle}>Check Out</Text>
               </View>
-              <View style={s.countChip}>
-                <Text style={s.countTxt}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
-              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+  <View style={s.countChip}>
+    <Text style={s.countTxt}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
+  </View>
+  <NotificationBell />
+</View>
             </View>
           </LinearGradient>
         </Animated.View>

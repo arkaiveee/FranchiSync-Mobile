@@ -30,6 +30,7 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
+
 const { width, height } = Dimensions.get('window');
 const COLUMN_COUNT = 2;
 const CARD_MARGIN = 8;
@@ -81,6 +82,38 @@ const CATEGORY_ICON_RULES = [
   { test: /sauce|condiment|seasoning|spice/, icon: 'flask-outline' },
   { test: /bread|bun|pastry|dough/, icon: 'restaurant-outline' },
 ];
+
+
+function getFifoMethod(brand, perishable) {
+  const isPharma = (brand || "").toLowerCase().includes("ipharma");
+  if (isPharma || perishable) {
+    return { method: "FEFO", label: "Earliest expiry used first" };
+  }
+  return { method: "FIFO", label: "Oldest received batch used first" };
+}
+
+function sortBatchesByMethod(batches, brand, perishable) {
+  const { method } = getFifoMethod(brand, perishable);
+  return [...batches].sort((a, b) => {
+    if (method === "FEFO") {
+      const da = a.exp_date ? new Date(a.exp_date).getTime() : Infinity;
+      const db = b.exp_date ? new Date(b.exp_date).getTime() : Infinity;
+      return da - db;
+    }
+    const da = new Date(a.supply_date || a.mfg_date || a.created_at || 0).getTime();
+    const db = new Date(b.supply_date || b.mfg_date || b.created_at || 0).getTime();
+    return da - db;
+  });
+}
+
+function fmtBatchDate(d) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 function getCategoryIcon(item) {
   const source = `${item?.category || ''} ${item?.name || ''}`.toLowerCase();
@@ -175,44 +208,112 @@ function SectionLabel({ label, sub }) {
 // ─── Animated product card (subtle press feedback) ────────────────────────────
 function ProductCard({ item, onPress }) {
   const icon = getCategoryIcon(item);
+  const hasStockInfo = item.stock !== null && item.stock !== undefined;
+  const isOut = hasStockInfo && item.stock <= 0;
+  const isLow = hasStockInfo && !isOut && item.stock < item.min_stock;
+  const pct = hasStockInfo && item.min_stock > 0
+    ? Math.min(100, Math.round((item.stock / (item.min_stock * 2)) * 100))
+    : hasStockInfo && item.stock > 0 ? 100 : 0;
+
   return (
     <Pressable
-      onPress={onPress}
+      onPress={isOut ? undefined : onPress}
+      disabled={isOut}
       style={({ pressed }) => [
         styles.productCard,
         pressed && styles.productCardPressed,
+        isOut && { opacity: 0.55 },
       ]}
     >
       <View style={styles.productInfo}>
-        <View style={{ flexDirection:'row', alignItems:'center', gap:8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={styles.nameIconCircleSm}>
             <Ionicons name={icon} size={14} color={T.green700} />
           </View>
-          <Text style={[styles.productName, { flex:1 }]} numberOfLines={1}>{item.name}</Text>
+          <Text style={[styles.productName, { flex: 1 }]} numberOfLines={1}>
+            {item.name}
+          </Text>
         </View>
-        <Text style={styles.productUnit}>{item.brand ? item.brand : "No brand"}</Text>
-        <Text style={styles.productPrice}>₱ {Number(item.price || 0).toFixed(2)}</Text>
-        <View style={styles.actionPrompt}>
-          <Text style={styles.actionText}>Order Now</Text>
-          <Ionicons name="chevron-forward" size={11} color={T.green600}/>
-        </View>
+        <Text style={styles.productUnit}>
+          {item.brand ? item.brand : "No brand"}
+        </Text>
+        <Text style={styles.productPrice}>
+          ₱ {Number(item.price || 0).toFixed(2)}
+        </Text>
+
+        {hasStockInfo && (
+  <>
+    <Text
+      style={{
+        fontSize: 9.5,
+        color: isOut ? "#c0392b" : isLow ? "#d97706" : T.mutedLt,
+        fontFamily: BOLD,
+        marginTop: 6,
+      }}
+    >
+      Stock: {item.stock}
+    </Text>
+    <View
+      style={{
+        height: 4,
+        backgroundColor: T.green50,
+        borderRadius: 4,
+        overflow: "hidden",
+        marginTop: 3,
+      }}
+    >
+      <View
+        style={{
+          width: `${pct}%`,
+          height: "100%",
+          backgroundColor: isOut ? "#c0392b" : isLow ? "#d97706" : T.green600,
+        }}
+      />
+    </View>
+            {(isLow || isOut) && (
+              <View
+                style={{
+                  alignSelf: "flex-start",
+                  marginTop: 4,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 10,
+                  backgroundColor: isOut ? "#fdf1f0" : "#fff7ed",
+                }}
+              >
+                <Text style={{ fontSize: 8.5, fontFamily: BOLD, color: isOut ? "#c0392b" : "#d97706" }}>
+                  {isOut ? "OUT OF STOCK" : "REORDER SOON"}
+                </Text>
+              </View>
+            )}
+          </>
+        )}
+
+        {!isOut && (
+          <View style={styles.actionPrompt}>
+            <Text style={styles.actionText}>Order Now</Text>
+            <Ionicons name="chevron-forward" size={11} color={T.green600} />
+          </View>
+        )}
       </View>
     </Pressable>
   );
 }
-
 // ─── Main component ───────────────────────────────────────────────────────────
-export default function Shop({ navigation }) {
+export default function Shop({ navigation, route }) {
   const [selectedCategory, setSelectedCategory] = useState(1);
   const [inventory, setInventory] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [orders, setOrders] = useState([]);
   const [selectedItem, setSelectedItem] = useState(null);
   const [tempQty, setTempQty] = useState(1);
+  const [batchInfo, setBatchInfo] = useState(null);
+const [batchLoading, setBatchLoading] = useState(false);
   const [brand, setBrand] = useState("");
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState('default');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
@@ -234,6 +335,24 @@ export default function Shop({ navigation }) {
   }, []);
 
   const CART_KEY = "@cart_orders";
+
+  useFocusEffect(
+  React.useCallback(() => {
+    const loadUnread = async () => {
+      try {
+        const userId = await AsyncStorage.getItem('userId');
+        if (!userId) return;
+        const notifs = await apiFetch(`/notifications?userId=${userId}`, { method: 'GET' });
+        if (Array.isArray(notifs)) {
+          setUnreadCount(notifs.filter(n => !n.is_read).length);
+        }
+      } catch (e) {
+        console.log('loadUnread error:', e);
+      }
+    };
+    loadUnread();
+  }, [])
+);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -258,15 +377,17 @@ export default function Shop({ navigation }) {
     const user = userStr ? JSON.parse(userStr) : null;
     const userBrand = user?.brand || "";
     setBrand(userBrand);
-
+    const userBranchName = user?.branch || "";
+   
     if (!userBrand) {
       console.log("No brand on cached user — refusing to load shop items");
       setInventory([]);
       return;
     }
 
-    const res = await fetch(`${API_BASE_URL}/shop-items?brand=${encodeURIComponent(userBrand)}`);
-    const data = await res.json();
+    const res = await fetch(
+  `${API_BASE_URL}/shop-items?brand=${encodeURIComponent(userBrand)}&shop=${encodeURIComponent(userBranchName)}`,
+);    const data = await res.json();
 
     if (!res.ok || !Array.isArray(data)) {
       console.log("shop-items error:", data?.error || data);
@@ -274,7 +395,47 @@ export default function Shop({ navigation }) {
       return;
     }
 
-    setInventory(data);
+   const ingRes = await fetch(
+  `${API_BASE_URL}/ingredients?brand=${encodeURIComponent(userBrand)}&branch=${encodeURIComponent(userBranchName)}`,
+);
+const ingredients = await ingRes.json();
+
+const stockByName = {};
+if (Array.isArray(ingredients)) {
+  ingredients.forEach((ing) => {
+  const key = (ing.name || "").trim().toLowerCase();
+  stockByName[key] = {
+    stock: Number(ing.stock || 0),
+    min_stock: Number(ing.min_stock || 0),
+    branchIngredientId: ing.id,
+    perishable: !!ing.perishable,
+  };
+});
+}
+
+const merged = data.map((item) => {
+  const key = (item.name || "").trim().toLowerCase();
+  const branchInfo = stockByName[key];
+  return {
+    ...item,
+    stock: branchInfo?.stock ?? null,
+    min_stock: branchInfo?.min_stock ?? null,
+    branchIngredientId: branchInfo?.branchIngredientId ?? null,
+    perishable: branchInfo?.perishable ?? false,
+  };
+});
+
+const unmatched = data.filter(
+  (item) => !stockByName[(item.name || "").trim().toLowerCase()],
+);
+console.log(
+  "Unmatched shop items (no stock found in Casimiro):",
+  unmatched.map((i) => i.name),
+);
+console.log("Casimiro ingredient names available:", Object.keys(stockByName));
+
+const branchCarries = merged.filter((item) => item.stock !== null);
+setInventory(branchCarries);
   } catch (e) {
     console.log("loadProducts error:", e);
     setInventory([]);
@@ -306,6 +467,49 @@ export default function Shop({ navigation }) {
     setSelectedItem(null);
   };
 
+    useEffect(() => {
+    if (!selectedItem?.branchIngredientId) {
+      setBatchInfo(null);
+      return;
+    }
+    let cancelled = false;
+    setBatchLoading(true);
+    fetch(`${API_BASE_URL}/ingredient-batches?ingredient_id=${selectedItem.branchIngredientId}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled) return;
+        const activeBatches = Array.isArray(d) ? d.filter((b) => Number(b.stock) > 0) : [];
+        const { method, label } = getFifoMethod(selectedItem.brand, selectedItem.perishable);
+        const sorted = sortBatchesByMethod(activeBatches, selectedItem.brand, selectedItem.perishable);
+        setBatchInfo({ method, label, totalBatches: sorted.length, next: sorted[0] || null });
+        setBatchLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setBatchLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedItem?.branchIngredientId]);
+
+   useEffect(() => {
+    const targetName = route?.params?.openItemName;
+    if (!targetName || inventory.length === 0) return;
+
+    const match = inventory.find(
+      (item) =>
+        (item.name || "").trim().toLowerCase() ===
+        targetName.trim().toLowerCase()
+    );
+
+    if (match) {
+      setSelectedItem(match);
+      setTempQty(1);
+    }
+
+    navigation.setParams({ openItemName: undefined });
+  }, [route?.params?.openItemName, inventory]);
+
   const renderProduct = ({ item }) => (
     <ProductCard item={item} onPress={() => { setSelectedItem(item); setTempQty(1); }} />
   );
@@ -316,8 +520,8 @@ export default function Shop({ navigation }) {
     .sort((a, b) => {
       if (sortOption === 'price_asc')  return Number(a.price || 0) - Number(b.price || 0);
       if (sortOption === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
-      if (sortOption === 'name_asc')   return (
-        a.name || '').localeCompare(b.name || '');
+       if (sortOption === "name_asc" || sortOption === "default")
+    return (a.name || "").localeCompare(b.name || "");
       return 0;
     });
 
@@ -351,20 +555,43 @@ export default function Shop({ navigation }) {
           ))}
 
           <View style={styles.headerTop}>
-            <View>
-              <Text style={styles.eyebrow}>IFRANCHISE</Text>
-              <Text style={styles.headerTitle}>Franchise Supply Store</Text>
-            </View>
+  <TouchableOpacity
+    style={styles.backBtn}
+    onPress={() => navigation.goBack()}
+    activeOpacity={0.8}
+  >
+    <Ionicons name="chevron-back" size={19} color={T.white} />
+  </TouchableOpacity>
 
-            <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate("Cart", { CART_KEY })} activeOpacity={0.8}>
-              <Ionicons name="cart-outline" size={17} color={T.white}/>
-              {orders.length > 0 && (
-                <View style={styles.cartBadge}>
-                  <Text style={styles.cartBadgeText}>{orders.length}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          </View>
+  <View style={{ flex: 1 }}>
+    <Text style={styles.eyebrow}>{brand ? brand.toUpperCase() : "IFRANCHISE"}</Text>
+    <Text style={styles.headerTitle}>Franchise Supply Store</Text>
+  </View>
+
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <TouchableOpacity
+      style={styles.iconBtn}
+      onPress={() => navigation.navigate('Notifications')}
+      activeOpacity={0.8}
+    >
+      <Ionicons name="notifications-outline" size={17} color={T.white} />
+      {unreadCount > 0 && (
+        <View style={styles.cartBadge}>
+          <Text style={styles.cartBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+
+    <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate("Cart", { CART_KEY })} activeOpacity={0.8}>
+      <Ionicons name="cart-outline" size={17} color={T.white}/>
+      {orders.length > 0 && (
+        <View style={styles.cartBadge}>
+          <Text style={styles.cartBadgeText}>{orders.length}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  </View>
+</View>
         </LinearGradient>
       </Animated.View>
 
@@ -504,10 +731,27 @@ export default function Shop({ navigation }) {
                   <View style={styles.nameIconCircle}>
                     <Ionicons name={getCategoryIcon(selectedItem)} size={16} color={T.green700} />
                   </View>
-                  <View style={{ flex:1 }}>
-                    <Text style={styles.modalName}>{selectedItem?.name}</Text>
-                    <Text style={styles.modalUnit}>{selectedItem?.unit}</Text>
-                  </View>
+                  <View style={{ flex: 1 }}>
+  <Text style={styles.modalName}>{selectedItem?.name}</Text>
+  <Text style={styles.modalUnit}>{selectedItem?.unit}</Text>
+  {selectedItem?.stock !== null && selectedItem?.stock !== undefined && (
+    <Text
+      style={{
+        fontSize: 11.5,
+        fontFamily: BOLD,
+        marginTop: 4,
+        color:
+          selectedItem.stock <= 0
+            ? "#c0392b"
+            : selectedItem.stock < selectedItem.min_stock
+              ? "#d97706"
+              : T.green700,
+      }}
+    >
+      Stock: {selectedItem.stock}
+    </Text>
+  )}
+</View>
                 </View>
                 <View style={styles.priceBadge}>
                   <Text style={styles.priceBadgeTxt}>₱ {Number(selectedItem?.price || 0).toFixed(2)}</Text>
@@ -515,6 +759,32 @@ export default function Shop({ navigation }) {
               </View>
 
               <View style={styles.divider}/>
+
+              {selectedItem?.branchIngredientId && (
+  <View style={styles.guideBox}>
+    {batchLoading ? (
+      <Text style={styles.guideText}>Loading batch info…</Text>
+    ) : batchInfo?.next ? (
+      <>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+          <View style={styles.guideIcon}>
+            <Ionicons name="layers-outline" size={13} color={T.teal700} />
+          </View>
+          <Text style={styles.guideTitle}>
+            {batchInfo.method} QUEUE · {batchInfo.totalBatches} active batch
+            {batchInfo.totalBatches === 1 ? "" : "es"}
+          </Text>
+        </View>
+        <Text style={styles.guideText}>
+          Next batch arrived {fmtBatchDate(batchInfo.next.supply_date)}
+          {batchInfo.next.exp_date ? ` · expires ${fmtBatchDate(batchInfo.next.exp_date)}` : ""}
+        </Text>
+      </>
+    ) : (
+      <Text style={styles.guideText}>No batch records for this branch yet.</Text>
+    )}
+  </View>
+)}
 
               {/* Qty stepper */}
               <View style={styles.counterRow}>
@@ -674,4 +944,11 @@ const styles = StyleSheet.create({
   submitBtn:     { borderRadius:15, overflow:'hidden' },
   gradientBtn:   { paddingVertical:16, alignItems:'center', flexDirection:'row', justifyContent:'center' },
   submitBtnText: { color:T.white, fontSize:14, letterSpacing:.3, fontFamily:BOLD },
+    backBtn: {
+    width: 36, height: 36, borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
+    marginRight: 10,
+  },
 });

@@ -11,7 +11,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_SHOW_TEST_ACCOUNTS": "true"
+        "EXPO_PUBLIC_SHOW_TEST_ACCOUNTS": "true",
+        "EXPO_PUBLIC_API_URL": "https://capstonee-main-pmh8.onrender.com"
       }
     },
     "preview": {
@@ -20,7 +21,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_SHOW_TEST_ACCOUNTS": "true"
+        "EXPO_PUBLIC_SHOW_TEST_ACCOUNTS": "true",
+        "EXPO_PUBLIC_API_URL": "https://capstonee-main-pmh8.onrender.com"
       }
     },
     "production": {
@@ -37,6 +39,13 @@
   },
 
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6809455501",
+        "ascApiKeyPath": "/Users/kylatuazon/Downloads/AuthKey_MP3PY4J6QA.p8",
+        "ascApiKeyId": "MP3PY4J6QA",
+        "ascApiKeyIssuerId": "a37e0509-2bd4-400b-8b67-b4b285fc0c20"
+      }
+    }
   }
 }

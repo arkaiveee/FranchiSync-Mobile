@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
 import Svg, { Path } from "react-native-svg";
+import NotificationBell from './NotificationBell';
 
 import {
   useFonts,
@@ -319,11 +320,25 @@ export default function AnnouncementsScreen({ navigation, route }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [viewingItem, setViewingItem] = useState(null);
   const [fullViewVisible, setFullViewVisible] = useState(false);
+  const [brand, setBrand] = useState("");
 
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_700Bold,
   });
+
+  useEffect(() => {
+  const loadBrand = async () => {
+    try {
+      const userStr = await AsyncStorage.getItem("@user");
+      const cachedUser = userStr ? JSON.parse(userStr) : null;
+      setBrand(cachedUser?.brand || "");
+    } catch (e) {
+      console.log("loadBrand error:", e);
+    }
+  };
+  loadBrand();
+}, []);
 
   // Smooth entrance for header — presentation only
   const headerAnim = useRef(new Animated.Value(0)).current;
@@ -460,17 +475,23 @@ const fetchAnnouncements = async () => {
           ))}
 
           <View style={s.headerTop}>
-            <View>
-              <Text style={s.eyebrow}>IFRANCHISE</Text>
-              <Text style={s.headerTitle}>Announcements</Text>
-            </View>
-            <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-             {/* <View style={s.liveChip}>
-                <PulseRing color={T.yellow} />
-                <Text style={s.liveTxt}>LIVE</Text>
-              </View>*/}
-              <TouchableOpacity
-                style={[s.iconBtn, searchVisible && { backgroundColor: "rgba(255,255,255,0.35)" }]}
+  <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+    <TouchableOpacity
+      style={s.backBtn}
+      onPress={() => navigation.goBack()}
+      activeOpacity={0.8}
+    >
+      <Ionicons name="chevron-back" size={19} color={T.white} />
+    </TouchableOpacity>
+    <View>
+      <Text style={s.eyebrow}>{brand ? brand.toUpperCase() : "IFRANCHISE"}</Text>
+      <Text style={s.headerTitle}>Announcements</Text>
+    </View>
+  </View>
+  <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+  <NotificationBell />
+  <TouchableOpacity
+    style={[s.iconBtn, searchVisible && { backgroundColor: "rgba(255,255,255,0.35)" }]}
                 onPress={() => { setSearchVisible((v) => !v); setSearchQuery(""); }}
                 activeOpacity={0.8}
               >
@@ -702,4 +723,15 @@ const s = StyleSheet.create({
   },
   fvPhotoPlaceholderTxt: { fontSize: 12, color: T.mutedLt, fontFamily: MONO }, fvBody: { padding: 20, paddingBottom: 44 },
   fvContent: { fontSize: 14, color: T.textDark, lineHeight: 22, letterSpacing: 0.1, fontFamily: MONO },
+    backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+    marginRight: 10,
+  },
 });

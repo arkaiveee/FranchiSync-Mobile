@@ -534,17 +534,23 @@ function IdScanModal({ visible, onComplete, onClose }) {
     }
   }, [visible]);
 
-  const pickImage = async (side) => {
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
+  const takeIdPhoto = async (side) => {
+  const { status } = await ImagePicker.requestCameraPermissionsAsync();
+  if (status !== 'granted') {
+    Alert.alert('Camera Permission Required', 'Please allow camera access to scan your ID.');
+    return;
+  }
+
+  const result = await ImagePicker.launchCameraAsync({
+    cameraType: ImagePicker.CameraType.back,
     base64: true,
     quality: 0.8,
   });
-  if (!result.canceled && result.assets[0]) {
+
+  if (!result.canceled && result.assets?.[0]) {
     const base64 = `data:image/jpeg;base64,${result.assets[0].base64}`;
     if (side === 'front') setFrontImg(base64);
     if (side === 'back')  setBackImg(base64);
-    if (side === 'face')  setFaceImg(base64);
   }
 };
 
@@ -680,10 +686,10 @@ const takeSelfie = async () => {
                   ? <Image source={{ uri: frontImg }} style={styles.idPreview} resizeMode="contain" />
                   : <View style={styles.idPlaceholder}><Ionicons name="camera-outline" size={36} color={C.muted} /><Text style={{ color: C.muted, fontSize: 12, marginTop: 8, fontFamily: MONO }}>No image uploaded yet</Text></View>
                 }
-                <View style={styles.rowGap}>
-                  <GreenButton label="Upload Image" outline icon="cloud-upload-outline" onPress={() => pickImage('front')} style={{ flex: 1 }} />
-                  <GreenButton label="Next: Back" icon="arrow-forward" disabled={!frontImg} onPress={() => setStep('back')} style={{ flex: 1 }} />
-                </View>
+               <View style={styles.rowGap}>
+  <GreenButton label="Take Photo" outline icon="camera-outline" onPress={() => takeIdPhoto('front')} style={{ flex: 1 }} />
+  <GreenButton label="Next: Back" icon="arrow-forward" disabled={!frontImg} onPress={() => setStep('back')} style={{ flex: 1 }} />
+</View>
               </View>
             )}
 
@@ -696,10 +702,10 @@ const takeSelfie = async () => {
                   : <View style={styles.idPlaceholder}><Ionicons name="camera-outline" size={36} color={C.muted} /><Text style={{ color: C.muted, fontSize: 12, marginTop: 8, fontFamily: MONO }}>No image uploaded yet</Text></View>
                 }
                 <View style={styles.rowGap}>
-                  <GreenButton label="← Back" outline onPress={() => setStep('front')} />
-                  <GreenButton label="Upload" outline icon="cloud-upload-outline" onPress={() => pickImage('back')} style={{ flex: 1 }} />
-                  <GreenButton label="Next: Face" icon="arrow-forward" disabled={!backImg} onPress={() => setStep('face')} style={{ flex: 1 }} />
-                </View>
+  <GreenButton label="← Back" outline onPress={() => setStep('front')} />
+  <GreenButton label="Take Photo" outline icon="camera-outline" onPress={() => takeIdPhoto('back')} style={{ flex: 1 }} />
+  <GreenButton label="Next: Face" icon="arrow-forward" disabled={!backImg} onPress={() => setStep('face')} style={{ flex: 1 }} />
+</View>
               </View>
             )}
 

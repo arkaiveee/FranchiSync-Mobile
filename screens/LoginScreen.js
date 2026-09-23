@@ -1349,43 +1349,7 @@ return;
                 </TouchableOpacity>
               </View>
             </Animated.View>
-            {/* ── Testing accounts card (design only) ── */}
-<Animated.View style={[styles.testCard, { opacity: cardOpacity }]}>
-  <Text style={styles.testCardTitle}>FOR TESTING PURPOSES ONLY:</Text>
-  <Text style={styles.testCardSubtitle}>
-    Tap an account to autofill. Default accounts for survey purposes only.
-  </Text>
-
-  <TouchableOpacity
-    style={styles.testRow}
-    activeOpacity={0.6}
-    onPress={() => {
-      setEmail("franchisee@test.com");
-      setPassword("Franchisee123!");
-      setErrors({});
-      setAuthError("");
-    }}
-  >
-    <Text style={styles.testEmail}>franchisee@test.com</Text>
-    <Text style={styles.testDash}> – </Text>
-    <Text style={styles.testPass}>Franchisee123!</Text>
-  </TouchableOpacity>
-
-  <TouchableOpacity
-    style={styles.testRow}
-    activeOpacity={0.6}
-    onPress={() => {
-      setEmail("manager@test.com");
-      setPassword("Manager123!");
-      setErrors({});
-      setAuthError("");
-    }}
-  >
-    <Text style={styles.testEmail}>manager@test.com</Text>
-    <Text style={styles.testDash}> – </Text>
-    <Text style={styles.testPass}>Manager123!</Text>
-  </TouchableOpacity>
-</Animated.View>
+            
           </ScrollView>
         </KeyboardAvoidingView>
       </ImageBackground>
@@ -1593,50 +1557,6 @@ const styles = StyleSheet.create({
     color: "#555",
     fontFamily: "PlusJakartaSans_400Regular",
   },
-  testCard: {
-  width: "100%",
-  maxWidth: 380,
-  backgroundColor: "rgba(255,255,255,0.96)",
-  borderRadius: 18,
-  paddingVertical: 16,
-  paddingHorizontal: 18,
-  marginTop: 16,
-  borderWidth: 1,
-  borderColor: "rgba(44,92,22,0.14)",
-},
-testCardTitle: {
-  fontSize: 12,
-  fontFamily: "PlusJakartaSans_700Bold",
-  color: COLORS.greenDeep,
-  marginBottom: 4,
-},
-testCardSubtitle: {
-  fontSize: 11,
-  fontFamily: "PlusJakartaSans_400Regular",
-  color: "#7c8b7c",
-  marginBottom: 10,
-  lineHeight: 15,
-},
-testRow: {
-  flexDirection: "row",
-  flexWrap: "wrap",
-  marginBottom: 6,
-},
-testEmail: {
-  fontSize: 12,
-  fontFamily: "PlusJakartaSans_400Regular",
-  color: "#444",
-},
-testDash: {
-  fontSize: 12,
-  color: "#999",
-},
-testPass: {
-  fontSize: 12,
-  fontFamily: "PlusJakartaSans_700Bold",
-  color: COLORS.greenDeep,
-},
-
   /* -------------------------------------------------------
      SPLASH OVERLAY
   ------------------------------------------------------- */
