@@ -3,6 +3,8 @@ import { Platform } from "react-native";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
+console.log("MOBILE API URL:", API_URL);
+
 async function getDeviceId() {
   let deviceId = await getItem("device_id");
 
@@ -38,6 +40,12 @@ export async function clearMobileSession() {
 export async function apiFetch(path, options = {}) {
   const deviceId = await getDeviceId();
   const mobileSession = await getMobileSession();
+  console.log("🌐 API REQUEST:", {
+    method: options.method || "GET",
+    url: `${API_URL}${path}`,
+    deviceId,
+    hasMobileSession: !!mobileSession,
+  });
 
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
@@ -56,6 +64,12 @@ export async function apiFetch(path, options = {}) {
 
       ...(options.headers || {}),
     },
+  });
+
+  console.log("🌐 API RESPONSE:", {
+    path,
+    status: res.status,
+    ok: res.ok,
   });
 
   let data = null;

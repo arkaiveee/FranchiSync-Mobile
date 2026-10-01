@@ -24,7 +24,7 @@ import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { apiFetch } from "../api/api.js";
+import { apiFetch, saveMobileSession } from "../api/api.js";
 import { setItem } from "../utils/storage";
 
 const { width } = Dimensions.get("window");
@@ -111,7 +111,11 @@ export default function OtpScreen({ route, navigation }) {
 
   useEffect(() => {
     if (error || notice) {
-      Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
     } else {
       fadeAnim.setValue(0);
     }
@@ -145,7 +149,9 @@ export default function OtpScreen({ route, navigation }) {
     const fails = Number((await AsyncStorage.getItem(failsKey)) || "0") + 1;
     if (fails < MAX_OTP_FAILS_BEFORE_LOCK) {
       await AsyncStorage.setItem(failsKey, String(fails));
-      setError(`Invalid OTP. ${MAX_OTP_FAILS_BEFORE_LOCK - fails} attempt(s) left.`);
+      setError(
+        `Invalid OTP. ${MAX_OTP_FAILS_BEFORE_LOCK - fails} attempt(s) left.`,
+      );
       return;
     }
     const until = Date.now() + LOCK_MINUTES * 60 * 1000;
@@ -165,18 +171,15 @@ export default function OtpScreen({ route, navigation }) {
 
   useEffect(() => {
     const t = setInterval(() => {
-      if (!lockUntil) { setLockRemainingMs(0); return; }
+      if (!lockUntil) {
+        setLockRemainingMs(0);
+        return;
+      }
       const remaining = lockUntil - Date.now();
       setLockRemainingMs(remaining <= 0 ? 0 : remaining);
     }, 500);
     return () => clearInterval(t);
   }, [lockUntil]);
-
-  useEffect(() => {
-    if (otp.length === 6 && !loading && !isLocked) {
-      verify();
-    }
-  }, [otp]);
 
   if (!fontsLoaded) return null;
 
@@ -196,20 +199,50 @@ export default function OtpScreen({ route, navigation }) {
     }
     try {
       setLoading(true);
-      const data = await apiFetch("/verify-otp-login", {
+      const verifyEndpoint =
+        otpMethod === "sms" ? "/verify-sms-otp" : "/verify-otp-login";
+
+      const data = await apiFetch(verifyEndpoint, {
         method: "POST",
         body: JSON.stringify({
           email: String(email),
           otp: String(otp),
-        })
+        }),
       });
+
+      console.log("🔥 OTP VERIFY RESPONSE:", {
+        success: data?.success,
+        hasMobileSession: !!data?.mobileSession,
+        mobileSession: data?.mobileSession ? "PRESENT" : "MISSING",
+        hasDeviceToken: !!data?.deviceToken,
+        user: data?.user,
+      });
+
       if (data?.deviceToken) {
-        await SecureStore.setItemAsync("device_token", String(data.deviceToken));
+        await SecureStore.setItemAsync(
+          "device_token",
+          String(data.deviceToken),
+        );
       }
+
+      if (data?.mobileSession) {
+        await saveMobileSession(data.mobileSession);
+      }
+
       if (data?.success) {
+        if (!data?.mobileSession) {
+          throw new Error(
+            "Mobile session was not created after OTP verification.",
+          );
+        }
+
         await clearLockout();
         const uid = String(
-          data.user?.id ?? data.user?.userId ?? data.user?.user_id ?? data.userId ?? data.id
+          data.user?.id ??
+            data.user?.userId ??
+            data.user?.user_id ??
+            data.userId ??
+            data.id,
         );
         if (uid && uid !== "undefined" && uid !== "null") {
           await setItem("userId", String(uid));
@@ -217,18 +250,28 @@ export default function OtpScreen({ route, navigation }) {
         await setItem("userEmail", String(data.user?.email || email));
 
         await markDeviceSeen(email);
-if (rememberMe) {
-  await setOtpTrust(email);
-}
+        if (rememberMe) {
+          await setOtpTrust(email);
+        }
 
-navigation.replace("Main");
+        navigation.replace("Main");
       } else {
         await applyFailedOtpAttempt();
         setOtp("");
       }
     } catch (err) {
-      await applyFailedOtpAttempt();
-      setOtp("");
+      console.log("🔥 OTP VERIFY ERROR:", {
+        message: err?.message,
+        status: err?.status,
+        data: err?.data,
+      });
+
+      if (err?.status === 401) {
+        await applyFailedOtpAttempt();
+        setOtp("");
+      } else {
+        setError(err?.message || "Unable to complete login.");
+      }
     } finally {
       setLoading(false);
       verifyingRef.current = false;
@@ -240,7 +283,8 @@ navigation.replace("Main");
     setNotice("");
     try {
       setLoading(true);
-      const endpoint = otpMethod === "sms" ? "/send-login-sms-otp" : "/send-otp-after-login";
+      const endpoint =
+        otpMethod === "sms" ? "/send-login-sms-otp" : "/send-otp-after-login";
       const data = await apiFetch(endpoint, {
         method: "POST",
         body: JSON.stringify({ email }),
@@ -248,7 +292,11 @@ navigation.replace("Main");
       if (otpMethod === "sms" && data?.maskedPhone) {
         setMaskedPhone(String(data.maskedPhone));
       }
-      setNotice(otpMethod === "sms" ? "OTP resent via SMS." : "OTP resent. Please check your email.");
+      setNotice(
+        otpMethod === "sms"
+          ? "OTP resent via SMS."
+          : "OTP resent. Please check your email.",
+      );
     } catch (err) {
       setError(err.message || "Failed to resend OTP.");
     } finally {
@@ -302,7 +350,10 @@ navigation.replace("Main");
             <Animated.View
               style={[
                 styles.logoBadge,
-                { transform: [{ scale: logoBadgeScale }], opacity: cardOpacity },
+                {
+                  transform: [{ scale: logoBadgeScale }],
+                  opacity: cardOpacity,
+                },
               ]}
             >
               <Image
@@ -326,19 +377,35 @@ navigation.replace("Main");
                 {otpMethod === "sms" ? "SMS code sent to" : "Code sent to"}
               </Text>
               <Text style={styles.emailText}>
-                {otpMethod === "sms" ? (maskedPhone || "your registered number") : String(email)}
+                {otpMethod === "sms"
+                  ? maskedPhone || "your registered number"
+                  : String(email)}
               </Text>
 
               {!!error && (
-                <Animated.View style={[styles.errorBanner, { opacity: fadeAnim }]}>
-                  <Ionicons name="alert-circle" size={15} color={COLORS.error} style={{ marginRight: 6 }} />
+                <Animated.View
+                  style={[styles.errorBanner, { opacity: fadeAnim }]}
+                >
+                  <Ionicons
+                    name="alert-circle"
+                    size={15}
+                    color={COLORS.error}
+                    style={{ marginRight: 6 }}
+                  />
                   <Text style={styles.error}>{String(error)}</Text>
                 </Animated.View>
               )}
 
               {!error && !!notice && (
-                <Animated.View style={[styles.noticeBanner, { opacity: fadeAnim }]}>
-                  <Ionicons name="checkmark-circle" size={15} color={COLORS.green700} style={{ marginRight: 6 }} />
+                <Animated.View
+                  style={[styles.noticeBanner, { opacity: fadeAnim }]}
+                >
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={15}
+                    color={COLORS.green700}
+                    style={{ marginRight: 6 }}
+                  />
                   <Text style={styles.notice}>{String(notice)}</Text>
                 </Animated.View>
               )}
@@ -362,18 +429,28 @@ navigation.replace("Main");
               </View>
 
               <TouchableOpacity
-  style={styles.rememberRow}
-  onPress={() => setRememberMe(!rememberMe)}
-  activeOpacity={0.7}
->
-  <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
-    {rememberMe && <Ionicons name="checkmark" size={13} color="#fff" />}
-  </View>
-  <Text style={styles.rememberText}>Remember me for 30 days</Text>
-</TouchableOpacity>
+                style={styles.rememberRow}
+                onPress={() => setRememberMe(!rememberMe)}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.checkbox,
+                    rememberMe && styles.checkboxChecked,
+                  ]}
+                >
+                  {rememberMe && (
+                    <Ionicons name="checkmark" size={13} color="#fff" />
+                  )}
+                </View>
+                <Text style={styles.rememberText}>Remember me for 30 days</Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.button, (loading || isLocked) && styles.buttonDisabled]}
+                style={[
+                  styles.button,
+                  (loading || isLocked) && styles.buttonDisabled,
+                ]}
                 onPress={verify}
                 disabled={loading}
                 activeOpacity={0.88}
@@ -382,7 +459,9 @@ navigation.replace("Main");
                   <ActivityIndicator color="#fff" />
                 ) : (
                   <Text style={styles.buttonText}>
-                    {isLocked ? `LOCKED (${formatRemaining(lockRemainingMs)})` : "VERIFY"}
+                    {isLocked
+                      ? `LOCKED (${formatRemaining(lockRemainingMs)})`
+                      : "VERIFY"}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -395,7 +474,12 @@ navigation.replace("Main");
                   disabled={loading || isLocked}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name="chatbubble-ellipses-outline" size={16} color={COLORS.green700} style={{ marginRight: 6 }} />
+                  <Ionicons
+                    name="chatbubble-ellipses-outline"
+                    size={16}
+                    color={COLORS.green700}
+                    style={{ marginRight: 6 }}
+                  />
                   <Text style={styles.smsBtnText}>
                     {switchingMethod ? "SENDING..." : "Use SMS instead"}
                   </Text>
@@ -403,11 +487,17 @@ navigation.replace("Main");
               )}
 
               <View style={styles.linksRow}>
-                <TouchableOpacity onPress={resend} disabled={loading || isLocked}>
+                <TouchableOpacity
+                  onPress={resend}
+                  disabled={loading || isLocked}
+                >
                   <Text style={styles.resendLink}>Resend OTP</Text>
                 </TouchableOpacity>
                 <Text style={styles.linkDot}>·</Text>
-                <TouchableOpacity onPress={() => navigation.goBack()} disabled={loading}>
+                <TouchableOpacity
+                  onPress={() => navigation.goBack()}
+                  disabled={loading}
+                >
                   <Text style={styles.backLink}>Back to Login</Text>
                 </TouchableOpacity>
               </View>
@@ -605,28 +695,28 @@ const styles = StyleSheet.create({
     fontFamily: "PlusJakartaSans_400Regular",
   },
   rememberRow: {
-  flexDirection: "row",
-  alignItems: "center",
-  width: "100%",
-  marginBottom: 14,
-},
-checkbox: {
-  width: 18,
-  height: 18,
-  borderRadius: 5,
-  borderWidth: 1.5,
-  borderColor: "#bbb",
-  marginRight: 8,
-  alignItems: "center",
-  justifyContent: "center",
-},
-checkboxChecked: {
-  backgroundColor: COLORS.greenDeep,
-  borderColor: COLORS.greenDeep,
-},
-rememberText: {
-  fontSize: 12,
-  color: "#555",
-  fontFamily: "PlusJakartaSans_400Regular",
-},
+    flexDirection: "row",
+    alignItems: "center",
+    width: "100%",
+    marginBottom: 14,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: "#bbb",
+    marginRight: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxChecked: {
+    backgroundColor: COLORS.greenDeep,
+    borderColor: COLORS.greenDeep,
+  },
+  rememberText: {
+    fontSize: 12,
+    color: "#555",
+    fontFamily: "PlusJakartaSans_400Regular",
+  },
 });

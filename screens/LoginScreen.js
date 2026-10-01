@@ -1203,6 +1203,14 @@ export default function LoginScreen({ navigation }) {
         body: JSON.stringify({ email, password }),
       });
 
+      console.log("🔥 LOGIN RESPONSE:", {
+        success: data?.success,
+        skipOtp: data?.skipOtp,
+        hasMobileSession: !!data?.mobileSession,
+        mobileSession: data?.mobileSession ? "RECEIVED" : "MISSING",
+        user: data?.user,
+      });
+
       if (data?.mobileSession) {
         await saveMobileSession(data.mobileSession);
       }
@@ -1238,37 +1246,34 @@ export default function LoginScreen({ navigation }) {
           setItem("userEmail", data.user?.email || email),
         ]);
 
-        const loginEmail = String(data.user?.email || email).toLowerCase();
-        const skipOtpTestAccounts = ["franchisee@test.com", "manager@test.com"];
-
         const firstTime = await isFirstTimeOnDevice(email);
-        const trusted = !firstTime && (await isOtpTrusted(email));
 
-        let needOtp;
-        if (skipOtpTestAccounts.includes(loginEmail)) {
-          needOtp = false;
-        } else if (firstTime) {
-          needOtp = true;
-        } else if (trusted) {
-          needOtp = false;
-        } else {
-          needOtp = true;
-        }
-
-        if (needOtp) {
+        // Backend decides whether OTP is required.
+        if (data.skipOtp === false) {
           await setItem("otpEmail", data.user?.email || email);
+
           await apiFetch("/send-otp-after-login", {
             method: "POST",
-            body: JSON.stringify({ email: data.user?.email || email }),
+            body: JSON.stringify({
+              email: data.user?.email || email,
+            }),
           });
+
           navigation.navigate("Otp", {
             email: data.user?.email || email,
             firstTime,
           });
+
           return;
         }
 
+        // Backend skipped OTP, so a mobile session MUST have been issued.
+        if (!data.mobileSession) {
+          throw new Error("Mobile session was not created.");
+        }
+
         await markDeviceSeen(email);
+
         navigation.replace("Main");
         return;
       }
