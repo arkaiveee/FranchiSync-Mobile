@@ -1,5 +1,6 @@
 import { getItem, setItem, removeItem } from "../utils/storage";
 import { Platform } from "react-native";
+import { notifySessionExpired } from "../utils/sessionEvents";
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -79,8 +80,15 @@ export async function apiFetch(path, options = {}) {
   } catch {}
 
   if (!res.ok) {
-    if (res.status === 401 && data?.sessionExpired) {
+    if (res.status === 401 && mobileSession) {
+      console.log("🚪 MOBILE SESSION REJECTED - REDIRECTING TO LOGIN", {
+        status: res.status,
+        message: data?.message,
+        sessionExpired: data?.sessionExpired,
+      });
+
       await clearMobileSession();
+      await notifySessionExpired();
     }
 
     const err = new Error(data?.message || data?.error || "Request failed");

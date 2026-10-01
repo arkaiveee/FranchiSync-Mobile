@@ -42,8 +42,15 @@ import OrderSuccessScreen from "./screens/OrderSuccessScreen";
 import NotificationScreen from "./screens/NotificationScreen";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import GlobalNotificationPopup from "./components/GlobalNotificationPopup";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { apiFetch } from "./api/api";
+import {
+  setSessionExpiredHandler,
+  clearSessionExpiredHandler,
+} from "./utils/sessionEvents";
 import { Ionicons } from "@expo/vector-icons";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { Platform, Pressable } from "react-native";
@@ -56,7 +63,7 @@ if (!__DEV__) {
     Alert.alert(
       isFatal ? "Fatal Error" : "Error",
       `${error?.name ?? ""}: ${error?.message ?? String(error)}\n\n${error?.stack ?? ""}`,
-      [{ text: "OK" }]
+      [{ text: "OK" }],
     );
     defaultHandler(error, isFatal);
   });
@@ -74,8 +81,23 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.error) {
       return (
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: "#fff" }}>
-          <Text style={{ color: "red", fontWeight: "bold", marginBottom: 10, textAlign: "center" }}>
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 20,
+            backgroundColor: "#fff",
+          }}
+        >
+          <Text
+            style={{
+              color: "red",
+              fontWeight: "bold",
+              marginBottom: 10,
+              textAlign: "center",
+            }}
+          >
             {this.state.error.name}: {this.state.error.message}
           </Text>
           <Text style={{ fontSize: 11 }}>{this.state.error.stack}</Text>
@@ -95,9 +117,7 @@ export const navigationRef = createNavigationContainerRef();
 
 function GradientIcon({ name, size }) {
   return (
-    <MaskedView
-      maskElement={<Ionicons name={name} size={size} color="#000" />}
-    >
+    <MaskedView maskElement={<Ionicons name={name} size={size} color="#000" />}>
       <LinearGradient
         colors={["#2d6a4f", "#52b788", "#95d5b2"]}
         start={{ x: 0, y: 0 }}
@@ -162,7 +182,10 @@ function FloatingTabBar({ state, descriptors, navigation }) {
           <Bar {...barProps} style={styles.floatingBar}>
             {state.routes.map((route, index) => {
               const focused = state.index === index;
-              const [on, off] = TAB_ICONS[route.name] || ["ellipse", "ellipse-outline"];
+              const [on, off] = TAB_ICONS[route.name] || [
+                "ellipse",
+                "ellipse-outline",
+              ];
 
               const onPress = () => {
                 const event = navigation.emit({
@@ -185,12 +208,17 @@ function FloatingTabBar({ state, descriptors, navigation }) {
                   accessibilityRole="button"
                   accessibilityState={{ selected: focused }}
                   accessibilityLabel={
-                    descriptors[route.key].options.tabBarAccessibilityLabel ?? route.name
+                    descriptors[route.key].options.tabBarAccessibilityLabel ??
+                    route.name
                   }
                   style={[styles.tabItem, focused && styles.tabItemActive]}
                 >
                   <Ionicons
-                    name={focused ? safeIcon(on, "cube") : safeIcon(off, "cube-outline")}
+                    name={
+                      focused
+                        ? safeIcon(on, "cube")
+                        : safeIcon(off, "cube-outline")
+                    }
                     size={26}
                     color={focused ? "#5a8836" : "#6f7d63"}
                   />
@@ -247,16 +275,21 @@ function DrawerPanel({ open, onNavigate, onLogout }) {
         if (!cancelled && cached) setUser(cached);
 
         const fresh = await apiFetch(`/api/users/${userId}`, { method: "GET" });
-        if (!cancelled && fresh && !fresh.error) setUser({ ...cached, ...fresh });
+        if (!cancelled && fresh && !fresh.error)
+          setUser({ ...cached, ...fresh });
       } catch (e) {
         console.log("drawer user error:", e);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   const name = user
-    ? (user.firstName ? `${user.firstName} ${user.lastName || ""}`.trim() : user.name || "Welcome")
+    ? user.firstName
+      ? `${user.firstName} ${user.lastName || ""}`.trim()
+      : user.name || "Welcome"
     : "Welcome";
   const role = (user?.role || "").trim();
   const brand = (user?.brand || "").trim();
@@ -275,10 +308,14 @@ function DrawerPanel({ open, onNavigate, onLogout }) {
           <Text style={styles.avatarTxt}>{(name[0] || "F").toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.drawerName} numberOfLines={1}>{name}</Text>
+          <Text style={styles.drawerName} numberOfLines={1}>
+            {name}
+          </Text>
           {!!role && (
             <View style={styles.rolePill}>
-              <Text style={styles.rolePillTxt} numberOfLines={1}>{role}</Text>
+              <Text style={styles.rolePillTxt} numberOfLines={1}>
+                {role}
+              </Text>
             </View>
           )}
         </View>
@@ -287,11 +324,15 @@ function DrawerPanel({ open, onNavigate, onLogout }) {
       <View style={styles.infoCard}>
         <View style={styles.infoRow}>
           <Ionicons name="storefront-outline" size={18} color="#387018" />
-          <Text style={styles.infoTxt} numberOfLines={1}>{brand || "—"}</Text>
+          <Text style={styles.infoTxt} numberOfLines={1}>
+            {brand || "—"}
+          </Text>
         </View>
         <View style={styles.infoRow}>
           <Ionicons name="location-outline" size={18} color="#387018" />
-          <Text style={styles.infoTxt} numberOfLines={1}>{branch || "—"}</Text>
+          <Text style={styles.infoTxt} numberOfLines={1}>
+            {branch || "—"}
+          </Text>
         </View>
       </View>
 
@@ -328,6 +369,37 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const [routeName, setRouteName] = useState(null);
 
+  useEffect(() => {
+    setSessionExpiredHandler(async () => {
+      try {
+        // Clear locally stored authenticated-user information.
+        await AsyncStorage.multiRemove([
+          "userId",
+          "userEmail",
+          "@user",
+          "otpEmail",
+        ]);
+      } catch (error) {
+        console.log("Failed to clear expired session data:", error);
+      }
+
+      // Close drawer if currently open.
+      animateTo(0);
+
+      // Completely remove authenticated screens from navigation history.
+      if (navigationRef.isReady()) {
+        navigationRef.reset({
+          index: 0,
+          routes: [{ name: "Login" }],
+        });
+      }
+    });
+
+    return () => {
+      clearSessionExpiredHandler();
+    };
+  }, []);
+
   const animateTo = (to) => {
     setOpen(to === 1);
     Animated.timing(progress, {
@@ -343,7 +415,7 @@ export default function App() {
       openDrawer: () => animateTo(1),
       closeDrawer: () => animateTo(0),
     }),
-    []
+    [],
   );
 
   const handleNavigate = (item) => {
@@ -381,7 +453,9 @@ export default function App() {
                   <NavigationContainer
                     ref={navigationRef}
                     onStateChange={() =>
-                      setRouteName(navigationRef.getCurrentRoute()?.name ?? null)
+                      setRouteName(
+                        navigationRef.getCurrentRoute()?.name ?? null,
+                      )
                     }
                   >
                     <Stack.Navigator
@@ -391,17 +465,38 @@ export default function App() {
                       <Stack.Screen name="Splash" component={SplashScreen} />
                       <Stack.Screen name="Login" component={LoginScreen} />
                       <Stack.Screen name="Otp" component={OtpScreen} />
-                      <Stack.Screen name="ApplicationSent" component={ApplicationSent} />
+                      <Stack.Screen
+                        name="ApplicationSent"
+                        component={ApplicationSent}
+                      />
                       <Stack.Screen name="Main" component={MainTabs} />
                       <Stack.Screen name="Profile" component={Profile} />
                       <Stack.Screen name="Cart" component={CartScreen} />
-                      <Stack.Screen name="Checkout" component={CheckoutScreen} />
-                      <Stack.Screen name="OrderSuccess" component={OrderSuccessScreen} />
-                      <Stack.Screen name="OrderDetails" component={OrderDetailsScreen} />
-                      <Stack.Screen name="Notifications" component={NotificationScreen} />
+                      <Stack.Screen
+                        name="Checkout"
+                        component={CheckoutScreen}
+                      />
+                      <Stack.Screen
+                        name="OrderSuccess"
+                        component={OrderSuccessScreen}
+                      />
+                      <Stack.Screen
+                        name="OrderDetails"
+                        component={OrderDetailsScreen}
+                      />
+                      <Stack.Screen
+                        name="Notifications"
+                        component={NotificationScreen}
+                      />
                       <Stack.Screen name="Shop" component={Shop} />
-                      <Stack.Screen name="FranchiseForm" component={FranchiseForm} />
-                      <Stack.Screen name="IPharmaForm" component={IPharmaForm} />
+                      <Stack.Screen
+                        name="FranchiseForm"
+                        component={FranchiseForm}
+                      />
+                      <Stack.Screen
+                        name="IPharmaForm"
+                        component={IPharmaForm}
+                      />
                     </Stack.Navigator>
                   </NavigationContainer>
                 </BlurTargetView>
@@ -410,7 +505,11 @@ export default function App() {
               {/* Dark layer over the app, tap to close */}
               <Animated.View
                 pointerEvents={open ? "auto" : "none"}
-                style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.backdrop,
+                  { opacity: progress },
+                ]}
               >
                 <RNPressable
                   style={StyleSheet.absoluteFill}
