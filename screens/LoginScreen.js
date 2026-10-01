@@ -1271,29 +1271,7 @@ export default function LoginScreen({ navigation }) {
         }
 
         // Backend wants OTP, but this device is still inside
-        // the user's 30-day "Remember me" period.
-        if (trusted) {
-          // IMPORTANT:
-          // We still need a real server-side mobile session.
-          // Since /login did not create one when skipOtp === false,
-          // ask the backend for a trusted-device session here.
-          const trustedData = await apiFetch("/mobile/trusted-login", {
-            method: "POST",
-            body: JSON.stringify({
-              email: loginEmail,
-            }),
-          });
-
-          if (!trustedData?.mobileSession) {
-            throw new Error("Trusted mobile session was not created.");
-          }
-
-          await saveMobileSession(trustedData.mobileSession);
-          await markDeviceSeen(loginEmail);
-
-          navigation.replace("Main");
-          return;
-        }
+        // the user's 30-day "Remember me" period
 
         // Not remembered/trusted → OTP normally.
         await setItem("otpEmail", loginEmail);

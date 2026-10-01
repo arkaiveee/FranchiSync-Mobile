@@ -207,6 +207,7 @@ export default function OtpScreen({ route, navigation }) {
         body: JSON.stringify({
           email: String(email),
           otp: String(otp),
+          trustDevice: rememberMe === true,
         }),
       });
 
