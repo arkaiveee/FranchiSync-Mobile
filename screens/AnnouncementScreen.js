@@ -10,121 +10,83 @@ import {
   Modal,
   TextInput,
   Platform,
-  RefreshControl,
   StatusBar,
   Animated,
   Easing,
   Dimensions,
+  ActivityIndicator,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Defs, Pattern, Circle, Rect } from "react-native-svg";
 import NotificationBell from './NotificationBell';
-
+import { useDrawer } from "../components/DrawerContext";
 import {
   useFonts,
   PlusJakartaSans_400Regular,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
-const { width, height } = Dimensions.get("window");
+const { height } = Dimensions.get("window");
 const API_URL = API_BASE_URL;
 const MONO = "PlusJakartaSans_400Regular";
 const BOLD = "PlusJakartaSans_700Bold";
+
+// ─── Palette — same light, flat, green-tinted look as the Dashboard ──────────
 const T = {
-  green900: "#2c5c16", green800: "#2c5c16", green700: "#2c5c16",
+  green900: "#1f4310", green800: "#2c5c16", green700: "#2c5c16",
   green600: "#5aa628", green500: "#66b833",
   green200: "#bfe3a0", green100: "#dcefc9", green50: "#f1f8e8",
-  teal800: "#a9822c", teal700: "#c0983a", teal600: "#d4a63c",
-  teal100: "#f6ecd2", teal50: "#fbf3df",
-  yellow: "#d4a63c",
-  gold: "#d4a63c",
+  action: "#4b8a26",
+  activeBg: "#EAF3DC", activeBorder: "#a9d07a",
+  gold: "#d4a63c", goldDark: "#b9822a", goldBg: "#fbf3df", goldBorder: "#efd9a0",
   white: "#FFFFFF",
-  bg: "#FFFFFF", border: "rgba(44,92,22,0.14)",
-  ink: "#2c5c16", textDark: "#2c5c16",
-  muted: "rgba(44,92,22,0.62)", mutedLt: "rgba(44,92,22,0.38)",
+  page: "#F6F9F2",
+  chip: "#F3F6F0",
+  border: "rgba(44,92,22,0.13)",
+  border2: "rgba(44,92,22,0.22)",
+  ink: "#141c16",
+  muted: "#6b7768",
+  mutedLt: "#9aa596",
 };
 
-// ─── Animated wave layer ──────────────────────────────────────────────────────
-function WaveLayer() {
-  const a1 = useRef(new Animated.Value(0)).current;
-  const a2 = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.timing(a1, { toValue: 1, duration: 7000, easing: Easing.linear, useNativeDriver: true })).start();
-    Animated.loop(Animated.timing(a2, { toValue: 1, duration: 5200, easing: Easing.linear, useNativeDriver: true })).start();
-  }, []);
-  const tx1 = a1.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const tx2 = a2.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const W = width * 3, H = 60;
-  const mkW = (yB, amp) =>
-    `M0,${yB} ` +
-    Array.from({ length: 12 }, (_, i) => {
-      const x0 = (i / 12) * W, x1 = ((i + 0.5) / 12) * W, x2 = ((i + 1) / 12) * W;
-      return `C${x0 + W / 24},${yB - amp} ${x1 - W / 24},${yB + amp} ${x2},${yB}`;
-    }).join(" ") +
-    ` L${W},${H} L0,${H} Z`;
+// ─── Small building blocks ────────────────────────────────────────────────────
+function IconChip({ name, color = T.ink, bg = T.chip, size = 34 }) {
   return (
-    <View style={{ overflow: "hidden", height: H, position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="none">
-      <Animated.View style={{ position: "absolute", transform: [{ translateX: tx1 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(24, 10)} fill="rgba(255,255,255,0.20)" /></Svg>
-      </Animated.View>
-      <Animated.View style={{ position: "absolute", transform: [{ translateX: tx2 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(32, 7)} fill="rgba(255,255,255,0.12)" /></Svg>
-      </Animated.View>
+    <View
+      style={{
+        width: size, height: size, borderRadius: size * 0.3,
+        backgroundColor: bg, borderWidth: 1, borderColor: `${color}30`,
+        alignItems: "center", justifyContent: "center",
+      }}
+    >
+      <Ionicons name={name} size={size * 0.5} color={color} />
     </View>
   );
 }
 
-// ─── Rising pollen dots ───────────────────────────────────────────────────────
-function Pollen({ x, delay, dur }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(a, { toValue: 1, duration: dur, easing: Easing.linear, useNativeDriver: true }),
-        Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-      ])
-    ).start();
-  }, []);
-  const ty = a.interpolate({ inputRange: [0, 1], outputRange: [0, -80] });
-  const op = a.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 0.5, 0.2, 0] });
-  const sc = a.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.2] });
+// Green bar + icon + title — same card heading as the Dashboard
+function SectionHead({ icon, title, sub }) {
   return (
-    <Animated.View style={{
-      position: "absolute", left: x, bottom: 16,
-      width: 5, height: 5, borderRadius: 2.5,
-      backgroundColor: "rgba(255,255,255,0.6)",
-      transform: [{ translateY: ty }, { scale: sc }], opacity: op,
-    }} />
-  );
-}
-
-// ─── Pulse ring ───────────────────────────────────────────────────────────────
-function PulseRing({ color }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(a, { toValue: 1, duration: 1000, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-        Animated.delay(500),
-      ])
-    ).start();
-  }, []);
-  const sc = a.interpolate({ inputRange: [0, 1], outputRange: [1, 2.8] });
-  const op = a.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] });
-  return (
-    <View style={{ width: 10, height: 10, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={{ position: "absolute", width: 10, height: 10, borderRadius: 5, backgroundColor: color, transform: [{ scale: sc }], opacity: op }} />
-      <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }} />
+    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+      <View style={s.headBar} />
+      {icon ? <Ionicons name={icon} size={17} color={T.action} style={{ marginRight: 7 }} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={s.headTitle}>{title}</Text>
+        {sub ? <Text style={s.headSub}>{sub}</Text> : null}
+      </View>
     </View>
   );
 }
 
-// ─── Full View Modal ──────────────────────────────────────────────────────────
+const getInitials = (title = "") =>
+  title
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("");
+
 // ─── Full View Modal ──────────────────────────────────────────────────────────
 function FullViewModal({ item, visible, onClose }) {
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
@@ -146,12 +108,7 @@ function FullViewModal({ item, visible, onClose }) {
 
   if (!item) return null;
 
-  const initials = item.title
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-
+  const initials = getInitials(item.title);
   const isRecent = new Date() - new Date(item.created_at) < 7 * 24 * 60 * 60 * 1000;
   const isPinned = !!item.pinned;
 
@@ -165,40 +122,27 @@ function FullViewModal({ item, visible, onClose }) {
       {/* Centered card */}
       <View style={s.fvCenterWrap} pointerEvents="box-none">
         <Animated.View style={[s.fvCard, { transform: [{ scale: scaleAnim }], opacity: backdropOp }]}>
-          <LinearGradient
-            colors={isPinned ? ["#d4a63c", "#b9822a"] : ["#2c5c16", "#3b791e", "#509820"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={s.fvGradHeader}
-          >
-            <WaveLayer />
-            {[20, 70, 130, 200, 260, 310].map((x, i) => (
-              <Pollen key={i} x={x} delay={i * 380} dur={2200 + i * 280} />
-            ))}
-
+          <View style={[s.fvHeader, isPinned && s.fvHeaderPinned]}>
             <TouchableOpacity onPress={onClose} style={s.fvCloseBtn}>
-              <Ionicons name="close" size={18} color={T.white} />
+              <Ionicons name="close" size={17} color={T.ink} />
             </TouchableOpacity>
 
             <View style={s.fvHeaderContent}>
-              <LinearGradient
-                colors={["rgba(255,255,255,0.35)", "rgba(255,255,255,0.12)"]}
-                style={s.fvInitialsChip}
-              >
+              <View style={[s.fvInitialsChip, isPinned && { backgroundColor: T.gold, borderColor: T.gold }]}>
                 <Text style={s.fvInitialsText}>{initials}</Text>
-              </LinearGradient>
+              </View>
 
               <View style={{ flex: 1, marginLeft: 13 }}>
                 <View style={{ flexDirection: "row", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
                   {isPinned && (
-                    <View style={s.fvPinnedBadge}>
-                      <Ionicons name="bookmark" size={9} color={T.white} />
-                      <Text style={s.fvBadgeTxt}>PINNED</Text>
+                    <View style={s.pinnedBadge}>
+                      <Ionicons name="bookmark" size={9} color={T.goldDark} />
+                      <Text style={s.pinnedBadgeTxt}>Pinned</Text>
                     </View>
                   )}
                   {isRecent && (
-                    <View style={s.fvRecentBadge}>
-                      <Text style={s.fvBadgeTxt}>NEW</Text>
+                    <View style={s.recentBadge}>
+                      <Text style={s.recentBadgeTxt}>New</Text>
                     </View>
                   )}
                 </View>
@@ -206,7 +150,7 @@ function FullViewModal({ item, visible, onClose }) {
                 <Text style={s.fvDate}>{new Date(item.created_at).toLocaleString()}</Text>
               </View>
             </View>
-          </LinearGradient>
+          </View>
 
           <ScrollView
             style={{ flexGrow: 0 }}
@@ -214,17 +158,14 @@ function FullViewModal({ item, visible, onClose }) {
             showsVerticalScrollIndicator={false}
           >
             <View style={{ marginBottom: 18 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 9 }}>
-                <LinearGradient colors={["#509820", T.teal600]} style={{ width: 4, height: 13, borderRadius: 2 }} />
-                <Text style={s.fvSectionHeading}>Photo</Text>
-              </View>
+              <SectionHead icon="image-outline" title="Photo" />
               {item.image_url ? (
                 <Image source={{ uri: item.image_url }} style={s.fvPhoto} resizeMode="cover" />
               ) : (
                 <View style={s.fvPhotoPlaceholder}>
-  <Ionicons name="image-outline" size={12} color={T.mutedLt} />
-  <Text style={s.fvPhotoPlaceholderTxt}>No photo attached</Text>
-</View>
+                  <Ionicons name="image-outline" size={12} color={T.mutedLt} />
+                  <Text style={s.fvPhotoPlaceholderTxt}>No photo attached</Text>
+                </View>
               )}
             </View>
 
@@ -248,12 +189,7 @@ function AnnouncementCard({ item, onPress, delay }) {
     ]).start();
   }, []);
 
-  const initials = item.title
-    .split(" ")
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-
+  const initials = getInitials(item.title);
   const isRecent = new Date() - new Date(item.created_at) < 7 * 24 * 60 * 60 * 1000;
   const isPinned = !!item.pinned;
 
@@ -263,47 +199,42 @@ function AnnouncementCard({ item, onPress, delay }) {
         onPress={() => onPress(item)}
         style={({ pressed }) => [pressed && s.cardPressed]}
       >
-        <View style={[s.card, isPinned && s.cardPinned]}>
-          <LinearGradient
-            colors={isPinned ? [T.gold, "#e6b94f"] : ["#2c5c16", "#509820"]}
-            style={s.cardAccent}
-          />
-          <View style={s.cardBody}>
-            <View style={s.cardHeader}>
-              <LinearGradient
-                colors={isPinned ? [T.gold, "#b9822a"] : ["#2c5c16", "#509820"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={s.initialsChip}
-              >
-                <Text style={s.initialsText}>{initials}</Text>
-              </LinearGradient>
+        <View
+          style={[
+            s.card,
+            isPinned && { borderLeftWidth: 4, borderLeftColor: T.gold },
+            !isPinned && isRecent && { borderLeftWidth: 4, borderLeftColor: T.action },
+          ]}
+        >
+          <View style={s.cardHeader}>
+            <View style={[s.initialsChip, isPinned && { backgroundColor: T.goldBg, borderColor: T.goldBorder }]}>
+              <Text style={[s.initialsText, isPinned && { color: T.goldDark }]}>{initials}</Text>
+            </View>
 
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 5 }}>
-                  <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
-                  {isPinned && (
-                    <View style={s.pinnedBadge}>
-                      <Ionicons name="bookmark" size={8} color={T.gold} />
-                      <Text style={s.pinnedBadgeTxt}>PINNED</Text>
-                    </View>
-                  )}
-                  {isRecent && !isPinned && (
-                    <View style={s.recentBadge}>
-                      <Text style={s.recentBadgeTxt}>NEW</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={s.cardDate}>{new Date(item.created_at).toLocaleString()}</Text>
+            <View style={{ flex: 1, marginLeft: 11 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text style={s.cardTitle} numberOfLines={1}>{item.title}</Text>
+                {isPinned && (
+                  <View style={s.pinnedBadge}>
+                    <Ionicons name="bookmark" size={9} color={T.goldDark} />
+                    <Text style={s.pinnedBadgeTxt}>Pinned</Text>
+                  </View>
+                )}
+                {isRecent && !isPinned && (
+                  <View style={s.recentBadge}>
+                    <Text style={s.recentBadgeTxt}>New</Text>
+                  </View>
+                )}
               </View>
+              <Text style={s.cardDate}>{new Date(item.created_at).toLocaleString()}</Text>
             </View>
+          </View>
 
-            <Text style={s.cardContent} numberOfLines={2}>{item.content}</Text>
+          <Text style={s.cardContent} numberOfLines={2}>{item.content}</Text>
 
-            <View style={s.tapHint}>
-              <Text style={s.tapHintTxt}>Tap to read full announcement</Text>
-              <Ionicons name="chevron-forward" size={10} color={T.mutedLt} />
-            </View>
+          <View style={s.hintRow}>
+            <Text style={s.hintTxt}>Tap to read full announcement</Text>
+            <Ionicons name="chevron-forward" size={12} color={T.mutedLt} />
           </View>
         </View>
       </Pressable>
@@ -313,6 +244,7 @@ function AnnouncementCard({ item, onPress, delay }) {
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 export default function AnnouncementsScreen({ navigation, route }) {
+  const { openDrawer } = useDrawer();
   const [announcements, setAnnouncements] = useState([]);
   const [fetching, setFetching] = useState(true);
   const [selectedTab, setSelectedTab] = useState("all");
@@ -328,24 +260,16 @@ export default function AnnouncementsScreen({ navigation, route }) {
   });
 
   useEffect(() => {
-  const loadBrand = async () => {
-    try {
-      const userStr = await AsyncStorage.getItem("@user");
-      const cachedUser = userStr ? JSON.parse(userStr) : null;
-      setBrand(cachedUser?.brand || "");
-    } catch (e) {
-      console.log("loadBrand error:", e);
-    }
-  };
-  loadBrand();
-}, []);
-
-  // Smooth entrance for header — presentation only
-  const headerAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(headerAnim, {
-      toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start();
+    const loadBrand = async () => {
+      try {
+        const userStr = await AsyncStorage.getItem("@user");
+        const cachedUser = userStr ? JSON.parse(userStr) : null;
+        setBrand(cachedUser?.brand || "");
+      } catch (e) {
+        console.log("loadBrand error:", e);
+      }
+    };
+    loadBrand();
   }, []);
 
   const highlightId = route?.params?.highlightId ?? null;
@@ -360,56 +284,56 @@ export default function AnnouncementsScreen({ navigation, route }) {
     }
   }, [fetching, highlightId]);
 
-useEffect(() => {
-  if (!highlightedId || fetching) return;
+  useEffect(() => {
+    if (!highlightedId || fetching) return;
 
-  const match = announcements.find(a => a.id === highlightedId);
-  if (match) {
-    setViewingItem(match);
-    setFullViewVisible(true);
-  }
-
-  const timer = setTimeout(() => {
-    const offset = itemOffsets.current[highlightedId];
-    if (offset !== undefined) {
-      scrollViewRef.current?.scrollTo({ y: offset - 20, animated: true });
+    const match = announcements.find(a => a.id === highlightedId);
+    if (match) {
+      setViewingItem(match);
+      setFullViewVisible(true);
     }
-  }, 500);
 
-  const clearTimer = setTimeout(() => {
-    setHighlightedId(null);
-    navigation.setParams({ highlightId: undefined });
-  }, 4000);
+    const timer = setTimeout(() => {
+      const offset = itemOffsets.current[highlightedId];
+      if (offset !== undefined) {
+        scrollViewRef.current?.scrollTo({ y: offset - 20, animated: true });
+      }
+    }, 500);
 
-  return () => { clearTimeout(timer); clearTimeout(clearTimer); };
-}, [highlightedId, fetching]);
+    const clearTimer = setTimeout(() => {
+      setHighlightedId(null);
+      navigation.setParams({ highlightId: undefined });
+    }, 4000);
+
+    return () => { clearTimeout(timer); clearTimeout(clearTimer); };
+  }, [highlightedId, fetching]);
 
   useEffect(() => {
     if (Platform.OS !== "web") Notifications.requestPermissionsAsync();
   }, []);
 
   // Fetch announcements
-const fetchAnnouncements = async () => {
-  try {
-    setFetching(true);
-    console.log("Fetching from:", `${API_URL}/announcements`); // ← add this
-    const res = await fetch(`${API_URL}/announcements`);
-    console.log("Response status:", res.status); // ← add this
-    const data = await res.json();
-    console.log("Announcements received:", data.length, data[0]); // ← add this
-    setAnnouncements(data);
-  } catch (err) {
-    console.log("Fetch error:", err);
-  } finally {
-    setFetching(false);
-  }
-};
+  const fetchAnnouncements = async () => {
+    try {
+      setFetching(true);
+      console.log("Fetching from:", `${API_URL}/announcements`);
+      const res = await fetch(`${API_URL}/announcements`);
+      console.log("Response status:", res.status);
+      const data = await res.json();
+      console.log("Announcements received:", data.length, data[0]);
+      setAnnouncements(data);
+    } catch (err) {
+      console.log("Fetch error:", err);
+    } finally {
+      setFetching(false);
+    }
+  };
 
   useEffect(() => {
-  fetchAnnouncements();
-  const unsubscribe = navigation?.addListener("focus", fetchAnnouncements);
-  return unsubscribe;
-}, [navigation]);
+    fetchAnnouncements();
+    const unsubscribe = navigation?.addListener("focus", fetchAnnouncements);
+    return unsubscribe;
+  }, [navigation]);
 
   // Open full view
   const handleCardPress = (item) => {
@@ -444,112 +368,111 @@ const fetchAnnouncements = async () => {
 
   if (fetching) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: T.bg }}>
-        <Text style={{ color: T.muted, fontFamily: MONO, fontSize: 12.5 }}>Loading announcements…</Text>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: T.page }}>
+        <ActivityIndicator size="large" color={T.action} />
+        <Text style={{ color: T.muted, fontFamily: MONO, fontSize: 12.5, marginTop: 12 }}>Loading announcements…</Text>
       </View>
     );
   }
 
-  const headerTopPad = Platform.OS === "ios" ? 74 : (StatusBar.currentHeight || 24) + 34;
+  const topPad = Platform.OS === "ios" ? 54 : (StatusBar.currentHeight || 24) + 12;
+
+  const listTitle = searchQuery
+    ? `Results for "${searchQuery}"`
+    : selectedTab === "recent" ? "Last 7 days"
+    : selectedTab === "pinned" ? "Pinned announcements"
+    : "All announcements";
+  const listIcon = selectedTab === "pinned" ? "bookmark-outline" : selectedTab === "recent" ? "time-outline" : "megaphone-outline";
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
-      {/* ── HEADER — flush with the top edge, aligned with Shop ── */}
-      <Animated.View
-        style={{
-          opacity: headerAnim,
-          transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
-        }}
-      >
-        <LinearGradient
-          colors={["#2c5c16", "#3b791e", "#509820"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[s.header, { paddingTop: headerTopPad }]}
-        >
-          <WaveLayer />
-          {[24, 68, 120, 175, 232, 286].map((x, i) => (
-            <Pollen key={i} x={x} delay={i * 440} dur={2400 + i * 320} />
-          ))}
+      {/* Faint dot grid behind everything, same as the Dashboard */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+            <Circle cx="1.5" cy="1.5" r="1" fill="rgba(44,92,22,0.07)" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#dots)" />
+      </Svg>
 
-          <View style={s.headerTop}>
-  <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
+      {/* ── TOP BAR ── */}
+<View style={[s.topBar, { paddingTop: topPad }]}>
+  <TouchableOpacity
+  onPress={openDrawer}
+  activeOpacity={0.6}
+  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+  style={{ paddingVertical: 4, paddingRight: 4 }}
+>
+  <Ionicons name="menu" size={26} color={T.ink} />
+</TouchableOpacity>
+
+  <View style={{ flex: 1, marginHorizontal: 12 }}>
+    <Text style={s.pageTitle}>Announcements</Text>
+    <Text style={s.pageSub} numberOfLines={1}>
+      {brand ? `${brand} · ` : ""}{announcements.length} total
+    </Text>
+  </View>
+
+  <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
     <TouchableOpacity
-      style={s.backBtn}
-      onPress={() => navigation.goBack()}
+      style={[s.sqBtn, searchVisible && { backgroundColor: T.activeBg, borderColor: T.activeBorder }]}
+      onPress={() => { setSearchVisible((v) => !v); setSearchQuery(""); }}
       activeOpacity={0.8}
     >
-      <Ionicons name="chevron-back" size={19} color={T.white} />
+      <Ionicons name={searchVisible ? "close" : "search"} size={17} color={searchVisible ? T.action : T.ink} />
     </TouchableOpacity>
-    <View>
-      <Text style={s.eyebrow}>{brand ? brand.toUpperCase() : "IFRANCHISE"}</Text>
-      <Text style={s.headerTitle}>Announcements</Text>
+
+    {/* Dark chip keeps NotificationBell's white icon readable on the white bar */}
+    <View style={s.bellWrap}>
+      <NotificationBell />
     </View>
   </View>
-  <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-  <NotificationBell />
-  <TouchableOpacity
-    style={[s.iconBtn, searchVisible && { backgroundColor: "rgba(255,255,255,0.35)" }]}
-                onPress={() => { setSearchVisible((v) => !v); setSearchQuery(""); }}
-                activeOpacity={0.8}
-              >
-                <Ionicons name={searchVisible ? "close" : "search"} size={17} color={T.white} />
+</View>
+
+      {/* ── SEARCH ── */}
+      {searchVisible && (
+        <View style={s.searchWrap}>
+          <View style={s.searchBox}>
+            <Ionicons name="search-outline" size={15} color={T.mutedLt} style={{ marginRight: 8 }} />
+            <TextInput
+              placeholder="Search announcements…"
+              placeholderTextColor={T.mutedLt}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              autoFocus
+              style={s.searchInput}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <Ionicons name="close-circle" size={15} color={T.mutedLt} />
               </TouchableOpacity>
-            </View>
+            )}
           </View>
+        </View>
+      )}
 
-          {searchVisible && (
-            <View style={s.searchBar}>
-              <Ionicons name="search" size={14} color="rgba(255,255,255,0.7)" style={{ marginRight: 8 }} />
-              <TextInput
-                placeholder="Search announcements…"
-                placeholderTextColor="rgba(255,255,255,0.5)"
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                autoFocus
-                style={s.searchInput}
-              />
-              {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery("")}>
-                  <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.7)" />
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-        </LinearGradient>
-      </Animated.View>
-
-      {/* ── TABS ── */}
-      <View style={s.tabsRow}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 4 }}>
-          {["all", "recent", "pinned"].map((tab) => (
-            <TouchableOpacity key={tab} onPress={() => setSelectedTab(tab)} activeOpacity={0.8}>
-              {selectedTab === tab ? (
-                <LinearGradient
-                  colors={["#2c5c16", "#509820"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={s.tabOn}
-                >
-                  <Text style={s.tabOnTxt}>{tab.charAt(0).toUpperCase() + tab.slice(1)}</Text>
-                  <View style={s.tabBadge}>
-                    <Text style={s.tabBadgeTxt}>{tabBadge[tab]}</Text>
-                  </View>
-                </LinearGradient>
-              ) : (
-                <View style={s.tab}>
-                  <Text style={s.tabTxt}>{tab.charAt(0).toUpperCase() + tab.slice(1)}</Text>
-                  {tabBadge[tab] > 0 && (
-                    <View style={s.tabBadgeOff}>
-                      <Text style={s.tabBadgeOffTxt}>{tabBadge[tab]}</Text>
-                    </View>
-                  )}
+      {/* ── FILTER CHIPS ── */}
+      <View style={s.filterWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 18 }}>
+          {["all", "recent", "pinned"].map((tab) => {
+            const on = selectedTab === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                onPress={() => setSelectedTab(tab)}
+                activeOpacity={0.8}
+                style={[s.chipBtn, on && s.chipBtnOn]}
+              >
+                <Text style={[s.chipTxt, on && s.chipTxtOn]}>{tab.charAt(0).toUpperCase() + tab.slice(1)}</Text>
+                <View style={[s.chipCount, on && s.chipCountOn]}>
+                  <Text style={[s.chipCountTxt, on && { color: T.white }]}>{tabBadge[tab]}</Text>
                 </View>
-              )}
-            </TouchableOpacity>
-          ))}
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -557,63 +480,49 @@ const fetchAnnouncements = async () => {
       <ScrollView
         ref={scrollViewRef}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 90 }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 6, paddingBottom: 110 }}
       >
-       <View ref={scrollContentRef}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 }}>
-          <LinearGradient colors={["#509820", T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-          <Text style={{ fontSize: 11, color: T.textDark, letterSpacing: 0.6, textTransform: "uppercase", fontFamily: BOLD }}>
-            {searchQuery
-              ? `${filtered.length} result${filtered.length !== 1 ? "s" : ""} for "${searchQuery}"`
-              : selectedTab === "recent" ? "Last 7 Days"
-              : selectedTab === "pinned" ? "Pinned Announcements"
-              : "All Announcements"}
-          </Text>
-        </View>
+        <View ref={scrollContentRef}>
+          <SectionHead
+            icon={listIcon}
+            title={listTitle}
+            sub={`${filtered.length} item${filtered.length !== 1 ? "s" : ""}`}
+          />
 
-        {filtered.length === 0 ? (
-          <View style={s.emptyState}>
-            <Ionicons
-              name={selectedTab === "pinned" ? "bookmark-outline" : selectedTab === "recent" ? "time-outline" : "megaphone-outline"}
-              size={40}
-              color={T.mutedLt}
-            />
-            <Text style={s.emptyTitle}>
-              {searchQuery ? "No results found"
-                : selectedTab === "pinned" ? "Nothing pinned yet"
-                : selectedTab === "recent" ? "No recent announcements"
-                : "No announcements yet"}
-            </Text>
-            <Text style={s.emptySubtitle}>
-              {searchQuery ? "Try a different search term"
-                : selectedTab === "pinned" ? "Admins can pin announcements for quick access"
-                : selectedTab === "recent" ? "Announcements from the last 7 days appear here"
-                : "Check back later"}
-            </Text>
-          </View>
-        ) : (
-filtered.map((item, i) => (
-  <View
-    key={item.id}
-    onLayout={(e) => {
-      itemOffsets.current[item.id] = e.nativeEvent.layout.y;
-    }}
-    style={highlightedId === item.id ? {
-      backgroundColor: T.teal50,
-      borderRadius: 18,
-      borderWidth: 2,
-      borderColor: T.teal600,
-    } : {}}
-  >
-    <AnnouncementCard
-      item={item}
-      onPress={handleCardPress}
-      delay={i * 70}
-    />
-  </View>
-))
-        )}
-          </View>
+          {filtered.length === 0 ? (
+            <View style={s.emptyCard}>
+              <IconChip name={listIcon} size={48} color={T.mutedLt} />
+              <Text style={s.emptyTitle}>
+                {searchQuery ? "No results found"
+                  : selectedTab === "pinned" ? "Nothing pinned yet"
+                  : selectedTab === "recent" ? "No recent announcements"
+                  : "No announcements yet"}
+              </Text>
+              <Text style={s.emptySubtitle}>
+                {searchQuery ? "Try a different search term"
+                  : selectedTab === "pinned" ? "Admins can pin announcements for quick access"
+                  : selectedTab === "recent" ? "Announcements from the last 7 days appear here"
+                  : "Check back later"}
+              </Text>
+            </View>
+          ) : (
+            filtered.map((item, i) => (
+              <View
+                key={item.id}
+                onLayout={(e) => {
+                  itemOffsets.current[item.id] = e.nativeEvent.layout.y;
+                }}
+                style={highlightedId === item.id ? s.highlightedWrap : undefined}
+              >
+                <AnnouncementCard
+                  item={item}
+                  onPress={handleCardPress}
+                  delay={i * 70}
+                />
+              </View>
+            ))
+          )}
+        </View>
       </ScrollView>
 
       {/* ── FULL VIEW MODAL — read-only for all users ── */}
@@ -628,110 +537,127 @@ filtered.map((item, i) => (
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
+  root: { flex: 1, backgroundColor: T.page },
 
-  // Header — full-bleed, flush with the top edge (fixes the misaligned wave)
-  header: { paddingBottom: 24, paddingHorizontal: 20, overflow: "hidden" },
-  headerTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  eyebrow: { fontSize: 9, color: "rgba(255,255,255,0.65)", letterSpacing: 2.2, fontFamily: BOLD },
-  headerTitle: { fontSize: 20, color: T.white, letterSpacing: -0.4, marginTop: 3, fontFamily: BOLD },
-  liveChip: { flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: "rgba(255,255,255,0.18)", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.3)" },
-  liveTxt: { fontSize: 9, color: T.yellow, letterSpacing: 1.4, fontFamily: BOLD },
-  iconBtn: { width: 36, height: 36, borderRadius: 11, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  // Top bar
+  topBar: {
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 18, paddingBottom: 12,
+    backgroundColor: T.white, borderBottomWidth: 1, borderBottomColor: T.border,
+  },
+  sqBtn: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.white,
+    borderWidth: 1, borderColor: T.border2, alignItems: "center", justifyContent: "center",
+  },
+  bellWrap: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.green800,
+    alignItems: "center", justifyContent: "center",
+  },
+  pageTitle: { fontSize: 20, color: T.ink, letterSpacing: -.5, fontFamily: BOLD },
+  pageSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
 
   // Search
-  searchBar: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.18)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginTop: 13, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
-  searchInput: { flex: 1, color: T.white, fontFamily: MONO, fontSize: 12.5, padding: 0 },
+  searchWrap: { paddingHorizontal: 18, paddingTop: 12 },
+  searchBox: {
+    flexDirection: "row", alignItems: "center", backgroundColor: T.white,
+    borderRadius: 12, borderWidth: 1, borderColor: T.border2, paddingHorizontal: 12,
+  },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 12.5, color: T.ink, fontFamily: MONO },
 
-  // Tabs
-  tabsRow: { paddingHorizontal: 18, paddingVertical: 14, backgroundColor: T.white, borderBottomWidth: 1, borderBottomColor: T.border },
-  tab: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 20, backgroundColor: T.green50, borderWidth: 1, borderColor: T.green100, flexDirection: "row", alignItems: "center", gap: 5 },
-  tabOn: { paddingHorizontal: 13, paddingVertical: 7, borderRadius: 20, flexDirection: "row", alignItems: "center" },
-  tabTxt: { fontSize: 11, color: T.muted, fontFamily: MONO },
-  tabOnTxt: { fontSize: 11, color: T.white, fontFamily: BOLD },
-  tabBadge: { backgroundColor: "rgba(255,255,255,0.28)", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10, marginLeft: 5 },
-  tabBadgeTxt: { color: T.white, fontSize: 9.5, fontFamily: BOLD },
-  tabBadgeOff: { backgroundColor: T.green100, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 10 },
-  tabBadgeOffTxt: { color: T.green800, fontSize: 9.5, fontFamily: BOLD },
+  // Filter chips
+  filterWrap: { paddingVertical: 12 },
+  chipBtn: {
+    flexDirection: "row", alignItems: "center", gap: 7,
+    paddingHorizontal: 13, paddingVertical: 8, borderRadius: 12,
+    backgroundColor: T.white, borderWidth: 1, borderColor: T.border2,
+  },
+  chipBtnOn: { backgroundColor: T.action, borderColor: T.action },
+  chipTxt: { fontSize: 12, color: T.muted, fontFamily: MONO },
+  chipTxtOn: { color: T.white, fontFamily: BOLD },
+  chipCount: { minWidth: 20, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, backgroundColor: T.chip, alignItems: "center" },
+  chipCountOn: { backgroundColor: "rgba(255,255,255,0.25)" },
+  chipCountTxt: { fontSize: 10, color: T.green800, fontFamily: BOLD },
+
+  // Headings
+  headBar: { width: 5, height: 22, borderRadius: 3, backgroundColor: T.action, marginRight: 10 },
+  headTitle: { fontSize: 15, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  headSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
 
   // Card
-  card: { flexDirection: "row", backgroundColor: T.white, borderRadius: 17, marginBottom: 11, borderWidth: 1, borderColor: T.border, shadowColor: T.green800, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 7, elevation: 3, overflow: "hidden" },
+  card: {
+    backgroundColor: T.white, borderRadius: 14, marginBottom: 10,
+    borderWidth: 1, borderColor: T.border, padding: 13, overflow: "hidden",
+  },
   cardPressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
-  cardPinned: { borderColor: "#efd9a0", shadowColor: T.gold, shadowOpacity: 0.16 },
-  cardAccent: { width: 4 },
-  cardBody: { flex: 1, padding: 13 },
-  cardHeader: { flexDirection: "row", alignItems: "flex-start" },
-  initialsChip: { width: 38, height: 38, borderRadius: 12, justifyContent: "center", alignItems: "center", flexShrink: 0 },
-  initialsText: { color: T.white, fontSize: 12.5, fontFamily: BOLD },
-  cardTitle: { fontSize: 13, color: T.ink, flex: 1, fontFamily: BOLD },
-  cardDate: { fontSize: 9.5, color: T.mutedLt, fontFamily: MONO, marginTop: 2 },
-  cardContent: { fontSize: 12, color: T.muted, lineHeight: 17, marginTop: 9, fontFamily: MONO },
-  tapHint: { flexDirection: "row", alignItems: "center", marginTop: 8, gap: 2 },
-  tapHintTxt: { fontSize: 9.5, color: T.mutedLt, fontFamily: MONO },
-  pinnedBadge: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: T.teal50, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1, borderColor: "#efd9a0" },
-  pinnedBadgeTxt: { fontSize: 7.5, color: T.gold, fontFamily: BOLD },
-  recentBadge: { backgroundColor: T.green50, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1, borderColor: T.green100 },
-  recentBadgeTxt: { fontSize: 7.5, color: T.green700, fontFamily: BOLD },
+  highlightedWrap: {
+    borderRadius: 16, backgroundColor: T.goldBg, borderWidth: 2, borderColor: T.gold,
+    marginBottom: 10, padding: 2,
+  },
+  cardHeader: { flexDirection: "row", alignItems: "center" },
+  initialsChip: {
+    width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center",
+    backgroundColor: T.green50, borderWidth: 1, borderColor: T.green100,
+  },
+  initialsText: { color: T.action, fontSize: 13, fontFamily: BOLD },
+  cardTitle: { fontSize: 13.5, color: T.ink, flexShrink: 1, fontFamily: BOLD },
+  cardDate: { fontSize: 10, color: T.mutedLt, fontFamily: MONO, marginTop: 2 },
+  cardContent: { fontSize: 12, color: T.muted, lineHeight: 17, marginTop: 10, fontFamily: MONO },
+  hintRow: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    marginTop: 11, paddingTop: 9, borderTopWidth: 1, borderTopColor: T.green50,
+  },
+  hintTxt: { fontSize: 10.5, color: T.mutedLt, fontFamily: MONO },
+  pinnedBadge: {
+    flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: T.goldBg,
+    borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: T.goldBorder,
+  },
+  pinnedBadgeTxt: { fontSize: 9.5, color: T.goldDark, fontFamily: BOLD },
+  recentBadge: {
+    backgroundColor: T.green50, borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2,
+    borderWidth: 1, borderColor: T.green100,
+  },
+  recentBadgeTxt: { fontSize: 9.5, color: T.green700, fontFamily: BOLD },
 
   // Empty state
-  emptyState: { alignItems: "center", paddingTop: 54, paddingBottom: 36, gap: 9 },
-  emptyTitle: { fontSize: 14, color: T.textDark, fontFamily: BOLD },
-  emptySubtitle: { fontSize: 11.5, color: T.mutedLt, fontFamily: MONO, textAlign: "center", paddingHorizontal: 28, lineHeight: 17 },
+  emptyCard: {
+    alignItems: "center", backgroundColor: T.white, borderRadius: 14,
+    borderWidth: 1, borderColor: T.border, paddingVertical: 34, paddingHorizontal: 24, gap: 6,
+  },
+  emptyTitle: { fontSize: 14, color: T.ink, marginTop: 6, fontFamily: BOLD },
+  emptySubtitle: { fontSize: 11.5, color: T.muted, fontFamily: MONO, textAlign: "center", lineHeight: 17 },
 
-  // Full View
-  fvBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(15,54,34,0.55)" },
-    // Full View — centered modal
-  fvBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(15,54,34,0.55)" },
+  // Full view — centered modal
+  fvBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(15,30,10,0.5)" },
   fvCenterWrap: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 18 },
   fvCard: {
-    width: "100%",
-    maxWidth: 440,
-    maxHeight: height * 0.8,
-    backgroundColor: T.bg,
-    borderRadius: 24,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    elevation: 24,
+    width: "100%", maxWidth: 440, maxHeight: height * 0.8, backgroundColor: T.white,
+    borderRadius: 20, overflow: "hidden",
+    shadowColor: "#000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.2, shadowRadius: 20, elevation: 24,
   },
-  fvGradHeader: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 26, overflow: "hidden" },
-  fvCloseBtn: { position: "absolute", top: 16, right: 16, zIndex: 10, width: 34, height: 34, borderRadius: 11, backgroundColor: "rgba(255,255,255,0.22)", justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.3)" },
-  fvHeaderContent: { flexDirection: "row", alignItems: "flex-start", marginTop: 5, paddingRight: 44 },
-  fvInitialsChip: { width: 52, height: 52, borderRadius: 16, justifyContent: "center", alignItems: "center", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.35)" },
-  fvInitialsText: { color: T.white, fontSize: 18, fontFamily: BOLD },
-  fvTitle: { fontSize: 18, color: T.white, letterSpacing: -0.3, marginTop: 4, lineHeight: 23, fontFamily: BOLD },
-  fvDate: { fontSize: 9.5, color: "rgba(255,255,255,0.65)", fontFamily: MONO, marginTop: 4 },
-  fvPinnedBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 },
-  fvRecentBadge: { backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3 },
-  fvBadgeTxt: { fontSize: 7.5, color: T.white, fontFamily: BOLD, letterSpacing: 0.7 },
-  fvSectionHeading: { fontSize: 11, color: T.textDark, letterSpacing: 0.5, textTransform: "uppercase", fontFamily: BOLD },
-  fvPhoto: { width: "100%", height: 180, borderRadius: 16, backgroundColor: T.green50, borderWidth: 1, borderColor: T.border },
-     fvPhotoPlaceholder: {
-    width: "100%",
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: T.green50,
-    borderWidth: 1,
-    borderColor: T.border,
-    borderStyle: "dashed",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
+  fvHeader: {
+    paddingHorizontal: 18, paddingTop: 18, paddingBottom: 18,
+    backgroundColor: T.green50, borderBottomWidth: 1, borderBottomColor: T.green100,
   },
-  fvPhotoPlaceholderTxt: { fontSize: 12, color: T.mutedLt, fontFamily: MONO }, fvBody: { padding: 20, paddingBottom: 44 },
-  fvContent: { fontSize: 14, color: T.textDark, lineHeight: 22, letterSpacing: 0.1, fontFamily: MONO },
-    backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    marginRight: 10,
+  fvHeaderPinned: { backgroundColor: T.goldBg, borderBottomColor: T.goldBorder },
+  fvCloseBtn: {
+    position: "absolute", top: 14, right: 14, zIndex: 10, width: 34, height: 34, borderRadius: 11,
+    backgroundColor: T.white, justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: T.border2,
   },
+  fvHeaderContent: { flexDirection: "row", alignItems: "flex-start", paddingRight: 44 },
+  fvInitialsChip: {
+    width: 50, height: 50, borderRadius: 15, alignItems: "center", justifyContent: "center",
+    backgroundColor: T.action, borderWidth: 1, borderColor: T.action,
+  },
+  fvInitialsText: { color: T.white, fontSize: 17, fontFamily: BOLD },
+  fvTitle: { fontSize: 17, color: T.ink, letterSpacing: -0.3, lineHeight: 22, fontFamily: BOLD },
+  fvDate: { fontSize: 10, color: T.muted, fontFamily: MONO, marginTop: 4 },
+  fvPhoto: { width: "100%", height: 180, borderRadius: 14, backgroundColor: T.green50, borderWidth: 1, borderColor: T.border },
+  fvPhotoPlaceholder: {
+    width: "100%", height: 44, borderRadius: 10, backgroundColor: T.chip,
+    borderWidth: 1, borderColor: T.border, borderStyle: "dashed",
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5,
+  },
+  fvPhotoPlaceholderTxt: { fontSize: 12, color: T.mutedLt, fontFamily: MONO },
+  fvBody: { padding: 18, paddingBottom: 36 },
+  fvContent: { fontSize: 14, color: T.ink, lineHeight: 22, letterSpacing: 0.1, fontFamily: MONO },
 });

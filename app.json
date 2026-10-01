@@ -14,7 +14,7 @@
     "assetBundlePatterns": [
       "**/*"
     ],
-       "ios": {
+    "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.franchisync.app",
       "buildNumber": "20",
@@ -31,12 +31,10 @@
         "backgroundColor": "#C8FFBC"
       },
       "permissions": [
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
-        "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
@@ -75,8 +73,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "ac59ab1e-4311-4432-b264-8afbec9e1eb2"
+        "projectId": "138032f1-26ab-4a88-bff2-15db7d392daa"
       }
-    }
+    },
+    "owner": "alykillennim3"
   }
 }

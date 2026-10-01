@@ -2,12 +2,11 @@ import React, { useEffect, useState, useRef } from "react";
 import {
   View, Text, Image, StyleSheet, ScrollView,
   TouchableOpacity, Platform,
-  Animated, Easing, StatusBar,
+  Animated, Easing, StatusBar, Dimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Defs, Pattern, Circle, Rect } from "react-native-svg";
 import {
   useFonts,
   PlusJakartaSans_400Regular,
@@ -15,81 +14,74 @@ import {
 } from "@expo-google-fonts/plus-jakarta-sans";
 import NotificationBell from './NotificationBell';
 
-const { width } = require("react-native").Dimensions.get("window");
 const CART_KEY = "@cart_orders";
 
-// ─── Fonts (aligned with Shop / Login / Splash) ───────────────────────────────
+// ─── Fonts ────────────────────────────────────────────────────────────────────
 const MONO = 'PlusJakartaSans_400Regular';
 const BOLD = 'PlusJakartaSans_700Bold';
 
-// ─── Brand palette (aligned with Shop / Login / Splash — cream + green + gold) ─
+// ─── Palette — same light, flat, green-tinted look as the Dashboard ──────────
 const T = {
-  green900: '#2c5c16', green800: '#2c5c16', green700: '#2c5c16',
-  green600: '#5aa628', green500: '#66b833', green400: '#7fc94f',
-  green200: '#bfe3a0', green100: '#dcefc9', green50:  '#f1f8e8',
-  teal800:  '#a9822c', teal700:  '#c0983a', teal600:  '#d4a63c',
-  teal200:  '#eedaab', teal100:  '#f6ecd2', teal50:   '#fbf3df',
-  yellow: '#d4a63c', yellowBg: '#fbf3df',
-  gold: '#d4a63c',   goldBg:   '#fbf3df',
-  white:    '#FFFFFF',
-  bg:       '#FFFFFF', border:   'rgba(44,92,22,0.14)',
-  ink:      '#2c5c16', textDark: '#2c5c16',
-  muted:    'rgba(44,92,22,0.62)', mutedLt:  'rgba(44,92,22,0.38)',
+  green900: '#1f4310', green800: '#2c5c16', green700: '#2c5c16',
+  green600: '#5aa628', green500: '#66b833',
+  green200: '#bfe3a0', green100: '#dcefc9', green50: '#f1f8e8',
+  action: '#4b8a26',
+  activeBg: '#EAF3DC', activeBorder: '#a9d07a',
+  white: '#FFFFFF',
+  page: '#F6F9F2',
+  chip: '#F3F6F0',
+  border: 'rgba(44,92,22,0.13)',
+  border2: 'rgba(44,92,22,0.22)',
+  ink: '#141c16',
+  muted: '#6b7768',
+  mutedLt: '#9aa596',
+  red: '#E53935', redBg: '#FFF5F5', redBorder: '#FFCDD2',
 };
 
-function WaveLayer() {
-  const a1 = useRef(new Animated.Value(0)).current;
-  const a2 = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.timing(a1, { toValue: 1, duration: 7000, easing: Easing.linear, useNativeDriver: true })).start();
-    Animated.loop(Animated.timing(a2, { toValue: 1, duration: 5200, easing: Easing.linear, useNativeDriver: true })).start();
-  }, []);
-  const tx1 = a1.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const tx2 = a2.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const W = width * 3, H = 60;
-  const mkW = (yB, amp) =>
-    `M0,${yB} ` +
-    Array.from({ length: 12 }, (_, i) => {
-      const x0 = (i / 12) * W, x1 = ((i + 0.5) / 12) * W, x2 = ((i + 1) / 12) * W;
-      return `C${x0 + W / 24},${yB - amp} ${x1 - W / 24},${yB + amp} ${x2},${yB}`;
-    }).join(" ") + ` L${W},${H} L0,${H} Z`;
+// ─── Small building blocks ────────────────────────────────────────────────────
+function IconChip({ name, color = T.ink, bg = T.chip, size = 34 }) {
   return (
-    <View style={{ overflow: "hidden", height: H, position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="none">
-      <Animated.View style={{ position: "absolute", transform: [{ translateX: tx1 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(24, 10)} fill="rgba(255,255,255,0.20)" /></Svg>
-      </Animated.View>
-      <Animated.View style={{ position: "absolute", transform: [{ translateX: tx2 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(32, 7)} fill="rgba(255,255,255,0.12)" /></Svg>
-      </Animated.View>
+    <View
+      style={{
+        width: size, height: size, borderRadius: size * 0.3,
+        backgroundColor: bg, borderWidth: 1, borderColor: `${color}30`,
+        alignItems: 'center', justifyContent: 'center',
+      }}
+    >
+      <Ionicons name={name} size={size * 0.5} color={color} />
     </View>
   );
 }
 
-function Pollen({ x, delay, dur }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(a, { toValue: 1, duration: dur, easing: Easing.linear, useNativeDriver: true }),
-        Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-      ])
-    ).start();
-  }, []);
-  const ty = a.interpolate({ inputRange: [0, 1], outputRange: [0, -80] });
-  const op = a.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 0.5, 0.2, 0] });
-  const sc = a.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.2] });
+// Green bar + icon + title — same card heading as the Dashboard
+function SectionHead({ icon, title, sub, right }) {
   return (
-    <Animated.View style={{
-      position: "absolute", left: x, bottom: 16,
-      width: 5, height: 5, borderRadius: 2.5,
-      backgroundColor: "rgba(255,255,255,0.6)",
-      transform: [{ translateY: ty }, { scale: sc }], opacity: op,
-    }} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+      <View style={s.headBar} />
+      {icon ? <Ionicons name={icon} size={17} color={T.action} style={{ marginRight: 7 }} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={s.headTitle}>{title}</Text>
+        {sub ? <Text style={s.headSub}>{sub}</Text> : null}
+      </View>
+      {right}
+    </View>
   );
 }
 
-// ── CartItem — restyled with Shop's card/border/shadow treatment ──────────────
+function Checkbox({ on, size = 22 }) {
+  return (
+    <View style={{
+      width: size, height: size, borderRadius: 7, borderWidth: 1.5,
+      borderColor: on ? T.action : T.border2,
+      backgroundColor: on ? T.action : T.white,
+      alignItems: 'center', justifyContent: 'center',
+    }}>
+      {on && <Ionicons name="checkmark" size={size * 0.62} color={T.white} />}
+    </View>
+  );
+}
+
+// ── CartItem ──────────────────────────────────────────────────────────────────
 function CartItem({ item, onRemove, onQty, selected, onToggle }) {
   const op = useRef(new Animated.Value(0)).current;
   const tx = useRef(new Animated.Value(20)).current;
@@ -103,40 +95,29 @@ function CartItem({ item, onRemove, onQty, selected, onToggle }) {
   return (
     <Animated.View style={{ opacity: op, transform: [{ translateX: tx }] }}>
       <TouchableOpacity activeOpacity={0.85} onPress={onToggle}>
-        <View style={[s.cartItem, selected && { borderColor: T.teal600, borderWidth: 2 }]}>
-          {/* Checkbox */}
-          <View style={{ justifyContent: "center", paddingRight: 4 }}>
-            <View style={{
-              width: 22, height: 22, borderRadius: 6,
-              borderWidth: 2,
-              borderColor: selected ? T.teal600 : T.border,
-              backgroundColor: selected ? T.teal600 : T.white,
-              alignItems: "center", justifyContent: "center",
-            }}>
-              {selected && <Ionicons name="checkmark" size={13} color={T.white} />}
-            </View>
+        <View style={[s.cartItem, selected && s.cartItemOn]}>
+          <View style={{ justifyContent: 'center' }}>
+            <Checkbox on={selected} />
           </View>
 
-          {/* Icon thumb */}
           <View style={s.itemThumb}>
             {item.image_url
-              ? <Image source={{ uri: item.image_url }} style={{ width: '100%', height: '100%', borderRadius: 14 }} resizeMode="contain" />
-              : <Ionicons name="cube-outline" size={22} color={T.green600} />
-            }
+              ? <Image source={{ uri: item.image_url }} style={{ width: '100%', height: '100%', borderRadius: 11 }} resizeMode="contain" />
+              : <Ionicons name="cube-outline" size={20} color={T.action} />}
           </View>
 
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
               <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={s.itemName}>{item.name}</Text>
+                <Text style={s.itemName} numberOfLines={2}>{item.name}</Text>
                 <Text style={s.itemUnit}>Unit: {item.unit}</Text>
               </View>
               <TouchableOpacity style={s.deleteBtn} onPress={(e) => { e.stopPropagation?.(); onRemove(item.id); }}>
-                <Ionicons name="trash-outline" size={14} color="#E53935" />
+                <Ionicons name="trash-outline" size={14} color={T.red} />
               </TouchableOpacity>
             </View>
 
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View>
                 <Text style={s.itemPrice}>₱ {Number(item.price || 0).toFixed(2)}</Text>
                 <Text style={s.lineTotal}>Line: ₱ {(Number(item.price || 0) * item.quantity).toFixed(2)}</Text>
@@ -168,18 +149,12 @@ export default function CartScreen({ navigation }) {
     PlusJakartaSans_700Bold,
   });
 
-  // Smooth entrance for header — presentation only, matches Shop's stagger
-  const headerAnim = useRef(new Animated.Value(0)).current;
+  // Smooth entrance for content — presentation only
   const bodyAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.stagger(90, [
-      Animated.timing(headerAnim, {
-        toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-      Animated.timing(bodyAnim, {
-        toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-    ]).start();
+    Animated.timing(bodyAnim, {
+      toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    }).start();
   }, []);
 
   useEffect(() => {
@@ -235,51 +210,42 @@ export default function CartScreen({ navigation }) {
 
   if (!fontsLoaded) return null;
 
-  const headerTopPad = Platform.OS === 'ios' ? 54 : (StatusBar.currentHeight || 24) + 14;
+  const topPad = Platform.OS === 'ios' ? 54 : (StatusBar.currentHeight || 24) + 12;
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
-      {/* ══════════════════════════════
-          GRADIENT HEADER — flush with the very top edge, matches Shop
-      ══════════════════════════════ */}
-      <Animated.View
-        style={{
-          opacity: headerAnim,
-          transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
-        }}
-      >
-        <LinearGradient
-          colors={['#2c5c16', '#3b791e', '#509820']}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-          style={[s.header, { paddingTop: headerTopPad }]}
-        >
-          <WaveLayer />
-          {[28, 75, 130, 188, 248, 305].map((x, i) => (
-            <Pollen key={i} x={x} delay={i * 440} dur={2400 + i * 320} />
-          ))}
-          <View style={s.headerTop}>
-            <TouchableOpacity style={s.iconBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
-              <Ionicons name="arrow-back" size={17} color={T.white} />
-            </TouchableOpacity>
-            <View>
-              <Text style={s.eyebrow}>IFRANCHISE</Text>
-              <Text style={s.headerTitle}>My Cart</Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-  <View style={s.countChip}>
-    <Text style={s.countTxt}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
-  </View>
-  <NotificationBell />
-</View>
-          </View>
-        </LinearGradient>
-      </Animated.View>
+      {/* Faint dot grid behind everything, same as the Dashboard */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+            <Circle cx="1.5" cy="1.5" r="1" fill="rgba(44,92,22,0.07)" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#dots)" />
+      </Svg>
 
-      {/* ══════════════════════════════
-          ITEMS
-      ══════════════════════════════ */}
+      {/* ── TOP BAR ── */}
+      <View style={[s.topBar, { paddingTop: topPad }]}>
+        <TouchableOpacity style={s.sqBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
+          <Ionicons name="chevron-back" size={18} color={T.ink} />
+        </TouchableOpacity>
+
+        <View style={{ flex: 1, marginHorizontal: 12 }}>
+          <Text style={s.pageTitle}>My Cart</Text>
+          <Text style={s.pageSub}>
+            {items.length} {items.length === 1 ? 'item' : 'items'} in your basket
+          </Text>
+        </View>
+
+        {/* Dark chip keeps NotificationBell's white icon readable on the white bar */}
+        <View style={s.bellWrap}>
+          <NotificationBell />
+        </View>
+      </View>
+
+      {/* ── ITEMS ── */}
       <Animated.View
         style={{
           flex: 1,
@@ -290,35 +256,39 @@ export default function CartScreen({ navigation }) {
         <ScrollView
           showsVerticalScrollIndicator={false}
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 20 }}
+          contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 24 }}
         >
-          {/* Section label + Select All */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-              <Text style={s.sectionLabel}>Order Basket</Text>
+          {items.length > 0 && (
+            <View style={s.callout}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="pulse" size={16} color={T.action} />
+                <Text style={s.calloutTitle}>Pick what to check out</Text>
+              </View>
+              <Text style={s.calloutBody}>
+                Tick the items you want to order now. Anything unticked stays in your basket.
+              </Text>
             </View>
-            {items.length > 0 && (
-              <TouchableOpacity onPress={toggleAll} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <View style={{
-                  width: 20, height: 20, borderRadius: 5,
-                  borderWidth: 2,
-                  borderColor: allSelected ? T.teal600 : T.border,
-                  backgroundColor: allSelected ? T.teal600 : T.white,
-                  alignItems: "center", justifyContent: "center",
-                }}>
-                  {allSelected && <Ionicons name="checkmark" size={12} color={T.white} />}
-                </View>
-                <Text style={s.selectAllTxt}>Select All</Text>
-              </TouchableOpacity>
-            )}
+          )}
+
+          <View style={{ marginTop: items.length > 0 ? 18 : 0 }}>
+            <SectionHead
+              icon="basket-outline"
+              title="Order basket"
+              sub={selectedItems.length > 0 ? `${selectedItems.length} selected` : 'Nothing selected yet'}
+              right={
+                items.length > 0 ? (
+                  <TouchableOpacity onPress={toggleAll} style={s.selectAll} activeOpacity={0.8}>
+                    <Checkbox on={allSelected} size={18} />
+                    <Text style={s.selectAllTxt}>Select all</Text>
+                  </TouchableOpacity>
+                ) : null
+              }
+            />
           </View>
 
           {items.length === 0 ? (
             <View style={s.emptyBox}>
-              <View style={s.emptyIcon}>
-                <Ionicons name="cart-outline" size={28} color={T.mutedLt} />
-              </View>
+              <IconChip name="cart-outline" size={52} color={T.mutedLt} />
               <Text style={s.emptyTitle}>Basket is empty</Text>
               <Text style={s.emptySub}>Add items from the Franchise Supply Store.</Text>
             </View>
@@ -337,23 +307,17 @@ export default function CartScreen({ navigation }) {
         </ScrollView>
       </Animated.View>
 
-      {/* ══════════════════════════════
-          BOTTOM SUMMARY
-      ══════════════════════════════ */}
-      <View style={s.bottomCard}>
-        <LinearGradient
-          colors={[T.green800, T.teal600]}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          style={{ height: 3, borderRadius: 2, marginBottom: 18 }}
-        />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 }}>
-          <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-          <Text style={s.sectionLabel}>Order Summary</Text>
-        </View>
+      {/* ── BOTTOM SUMMARY ── */}
+      <View style={s.bottomBar}>
         <View style={s.totalRow}>
-          <Text style={s.totalLabel}>
-            Total{selectedItems.length > 0 ? ` (${selectedItems.length} item${selectedItems.length !== 1 ? "s" : ""})` : ""}
-          </Text>
+          <View>
+            <Text style={s.totalLabel}>Total</Text>
+            <Text style={s.totalSub}>
+              {selectedItems.length > 0
+                ? `${selectedItems.length} item${selectedItems.length !== 1 ? 's' : ''} selected`
+                : 'No items selected'}
+            </Text>
+          </View>
           <Text style={s.totalAmt}>₱ {total.toFixed(2)}</Text>
         </View>
 
@@ -363,16 +327,10 @@ export default function CartScreen({ navigation }) {
           disabled={selectedItems.length === 0}
           onPress={() => navigation.navigate("Checkout", { total, items: selectedItems })}
         >
-          <LinearGradient
-            colors={[T.green800, T.teal600]}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-            style={s.checkoutGrad}
-          >
-            <Ionicons name="checkmark-circle-outline" size={18} color={T.white} style={{ marginRight: 8 }} />
-            <Text style={s.checkoutTxt}>
-              Check Out{selectedItems.length > 0 ? ` (${selectedItems.length})` : ""}
-            </Text>
-          </LinearGradient>
+          <Ionicons name="checkmark-circle-outline" size={18} color={T.white} style={{ marginRight: 8 }} />
+          <Text style={s.checkoutTxt}>
+            Check Out{selectedItems.length > 0 ? ` (${selectedItems.length})` : ""}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -380,85 +338,92 @@ export default function CartScreen({ navigation }) {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
+  root: { flex: 1, backgroundColor: T.page },
 
-  header: {
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-    overflow: "hidden",
+  // Top bar
+  topBar: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 18, paddingBottom: 12,
+    backgroundColor: T.white, borderBottomWidth: 1, borderBottomColor: T.border,
   },
-  headerTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  eyebrow: { fontSize: 9, color: "rgba(255,255,255,0.65)", letterSpacing: 2.2, fontFamily: BOLD },
-  headerTitle: { fontSize: 20, color: T.white, letterSpacing: -0.4, marginTop: 3, fontFamily: BOLD },
-
-  iconBtn: {
-    width: 36, height: 36, borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.25)",
+  sqBtn: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.white,
+    borderWidth: 1, borderColor: T.border2, alignItems: 'center', justifyContent: 'center',
   },
-  countChip: {
-    backgroundColor: "rgba(255,255,255,0.18)",
-    borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6,
-    borderWidth: 1, borderColor: "rgba(255,255,255,0.3)",
+  pageTitle: { fontSize: 20, color: T.ink, letterSpacing: -.5, fontFamily: BOLD },
+  pageSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
+  bellWrap: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.green800,
+    alignItems: 'center', justifyContent: 'center', overflow: 'visible',
   },
-  countTxt: { fontSize: 9, color: T.yellow, letterSpacing: 1.2, fontFamily: BOLD },
 
-  sectionLabel: { fontSize: 11, color: T.textDark, letterSpacing: 0.6, textTransform: "uppercase", fontFamily: BOLD },
-  selectAllTxt: { fontSize: 11, color: T.muted, fontFamily: BOLD },
+  // Headings
+  headBar: { width: 5, height: 22, borderRadius: 3, backgroundColor: T.action, marginRight: 10 },
+  headTitle: { fontSize: 15, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  headSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
+  selectAll: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: T.white,
+    borderRadius: 10, borderWidth: 1, borderColor: T.border2, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  selectAllTxt: { fontSize: 11.5, color: T.ink, fontFamily: BOLD },
 
+  callout: {
+    backgroundColor: T.white, borderRadius: 14, borderWidth: 1, borderColor: T.border,
+    borderLeftWidth: 4, borderLeftColor: T.action, paddingVertical: 13, paddingHorizontal: 14,
+  },
+  calloutTitle: { flex: 1, fontSize: 13.5, color: T.ink, fontFamily: BOLD },
+  calloutBody: { fontSize: 11.5, color: T.muted, marginTop: 5, lineHeight: 17, fontFamily: MONO },
+
+  // Cart item
   cartItem: {
-    flexDirection: "row", backgroundColor: T.white, borderRadius: 16,
-    padding: 14, marginBottom: 12, borderWidth: 1, borderColor: T.border,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06, shadowRadius: 7, elevation: 3, gap: 12,
+    flexDirection: 'row', backgroundColor: T.white, borderRadius: 14,
+    padding: 12, marginBottom: 10, borderWidth: 1, borderColor: T.border, gap: 11,
   },
+  cartItemOn: { borderColor: T.activeBorder, backgroundColor: '#F8FCF3' },
   itemThumb: {
-    width: 52, height: 52, borderRadius: 14, backgroundColor: T.green50,
-    alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: T.green100,
+    width: 48, height: 48, borderRadius: 13, backgroundColor: T.green50,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: T.green100,
   },
-  itemName: { fontSize: 14, color: T.ink, letterSpacing: -0.2, fontFamily: BOLD },
-  itemUnit: { fontSize: 10, color: T.mutedLt, fontFamily: MONO, marginTop: 2 },
-  itemPrice: { fontSize: 15, color: T.green800, fontFamily: BOLD },
+  itemName: { fontSize: 13.5, color: T.ink, lineHeight: 18, fontFamily: BOLD },
+  itemUnit: { fontSize: 10.5, color: T.muted, fontFamily: MONO, marginTop: 2 },
+  itemPrice: { fontSize: 15, color: T.ink, letterSpacing: -.3, fontFamily: BOLD },
   lineTotal: { fontSize: 10, color: T.mutedLt, fontFamily: MONO, marginTop: 2 },
   deleteBtn: {
-    width: 30, height: 30, borderRadius: 9, backgroundColor: "#FFF5F5",
-    alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: "#FFCDD2",
+    width: 30, height: 30, borderRadius: 9, backgroundColor: T.redBg,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: T.redBorder,
   },
   stepper: {
-    flexDirection: "row", alignItems: "center", backgroundColor: T.green50,
-    borderRadius: 13, borderWidth: 1, borderColor: T.green100, padding: 4,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: T.chip,
+    borderRadius: 12, borderWidth: 1, borderColor: T.border, padding: 3,
   },
   stepBtn: {
-    width: 30, height: 30, borderRadius: 9, backgroundColor: T.white,
-    alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: T.border,
+    width: 28, height: 28, borderRadius: 8, backgroundColor: T.white,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: T.border2,
   },
-  qtyVal: { fontSize: 15, color: T.green800, marginHorizontal: 14, fontFamily: BOLD },
+  qtyVal: { fontSize: 14, color: T.ink, marginHorizontal: 12, fontFamily: BOLD },
 
-  emptyBox: { alignItems: "center", paddingVertical: 52 },
-  emptyIcon: {
-    width: 64, height: 64, borderRadius: 20, backgroundColor: T.green50,
-    alignItems: "center", justifyContent: "center", marginBottom: 16,
-    borderWidth: 1, borderColor: T.green100,
+  // Empty
+  emptyBox: {
+    alignItems: 'center', paddingVertical: 40, paddingHorizontal: 24, gap: 6,
+    backgroundColor: T.white, borderRadius: 14, borderWidth: 1, borderColor: T.border,
   },
-  emptyTitle: { fontSize: 16, color: T.textDark, marginBottom: 6, fontFamily: BOLD },
-  emptySub: { fontSize: 13, color: T.muted, textAlign: "center", lineHeight: 20, fontFamily: MONO },
+  emptyTitle: { fontSize: 15, color: T.ink, marginTop: 8, fontFamily: BOLD },
+  emptySub: { fontSize: 12, color: T.muted, textAlign: 'center', lineHeight: 18, fontFamily: MONO },
 
-  bottomCard: {
-    backgroundColor: T.white, paddingHorizontal: 22, paddingTop: 4,
-    paddingBottom: Platform.OS === "ios" ? 36 : 24,
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.08, shadowRadius: 12, elevation: 8,
+  // Bottom bar
+  bottomBar: {
+    backgroundColor: T.white, paddingHorizontal: 18, paddingTop: 16,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+    borderTopWidth: 1, borderTopColor: T.border,
+    borderTopLeftRadius: 20, borderTopRightRadius: 20,
   },
-  totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 18 },
-  totalLabel: { fontSize: 12, color: T.muted, fontFamily: MONO, textTransform: "uppercase", letterSpacing: 0.6 },
-  totalAmt: { fontSize: 26, color: T.green800, letterSpacing: -0.5, fontFamily: BOLD },
-
-  checkoutBtn: { borderRadius: 15, overflow: "hidden" },
-  checkoutGrad: { paddingVertical: 16, alignItems: "center", flexDirection: "row", justifyContent: "center" },
-  checkoutTxt: { color: T.white, fontSize: 14, letterSpacing: 0.3, fontFamily: BOLD },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  totalLabel: { fontSize: 13, color: T.ink, fontFamily: BOLD },
+  totalSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
+  totalAmt: { fontSize: 24, color: T.ink, letterSpacing: -.6, fontFamily: BOLD },
+  checkoutBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: T.action, borderRadius: 14, paddingVertical: 15,
+  },
+  checkoutTxt: { color: T.white, fontSize: 14, fontFamily: BOLD },
 });
