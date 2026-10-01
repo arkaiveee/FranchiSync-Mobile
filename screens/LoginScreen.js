@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from "react";
 import { setItem } from "../utils/storage";
 import { markDeviceSeen, setOtpTrust } from "../utils/deviceTrust";
@@ -22,10 +21,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 
-import {
-  isFirstTimeOnDevice,
-  isOtpTrusted,
-} from "../utils/deviceTrust";
+import { isFirstTimeOnDevice, isOtpTrusted } from "../utils/deviceTrust";
 
 import { Ionicons } from "@expo/vector-icons";
 
@@ -35,7 +31,7 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 
-import { apiFetch } from "../api/api";
+import { apiFetch, saveMobileSession } from "../api/api";
 
 const { width, height } = Dimensions.get("window");
 
@@ -44,7 +40,6 @@ const BASE_LOCK_MINUTES = 2;
 const LOCK_INCREMENT_MINUTES = 2;
 
 const LS_FAILS = "@login_fails";
-
 
 const LS_LOCK_UNTIL = "@login_lock_until";
 const LS_LOCK_LEVEL = "@login_lock_level";
@@ -135,48 +130,51 @@ function ForgotPasswordModal({ visible, onClose, prefillEmail, prefillPhone }) {
     setError("Too many attempts. Locked for 2 hours.");
   };
 
-const [fpPhoneLoading, setFpPhoneLoading] = useState(false);
-const fpEmailRef = useRef("");
+  const [fpPhoneLoading, setFpPhoneLoading] = useState(false);
+  const fpEmailRef = useRef("");
 
-const loadContactNumber = async (forEmail) => {
-  setFpPhoneLoading(true);
-  try {
-    const data = await apiFetch("/get-contact-number", {
-      method: "POST",
-      body: JSON.stringify({ email: forEmail }),
-    });
-    // ignore stale responses if the modal moved on to a different email
-    if (fpEmailRef.current === forEmail) {
-      setFpPhone(data.contact_number || "");
+  const loadContactNumber = async (forEmail) => {
+    setFpPhoneLoading(true);
+    try {
+      const data = await apiFetch("/get-contact-number", {
+        method: "POST",
+        body: JSON.stringify({ email: forEmail }),
+      });
+      // ignore stale responses if the modal moved on to a different email
+      if (fpEmailRef.current === forEmail) {
+        setFpPhone(data.contact_number || "");
+      }
+    } catch (e) {
+      if (fpEmailRef.current === forEmail) setFpPhone("");
+    } finally {
+      if (fpEmailRef.current === forEmail) setFpPhoneLoading(false);
     }
-  } catch (e) {
-    if (fpEmailRef.current === forEmail) setFpPhone("");
-  } finally {
-    if (fpEmailRef.current === forEmail) setFpPhoneLoading(false);
-  }
-};
+  };
 
-useEffect(() => {
-  if (visible) {
-    fpEmailRef.current = prefillEmail || "";
-    setFpEmail(prefillEmail || "");
-    setFpPhone("");
-    setStep("email");
-    setFpOtp("");
-    setFpResetToken("");
-    setFpNewPassword("");
-    setFpConfirmPassword("");
-    setFpMethod("email");
-    setMsg("");
-    setError("");
-    loadFpLockState();
-    if (prefillEmail) loadContactNumber(prefillEmail);
-  }
-}, [visible, prefillEmail]);
+  useEffect(() => {
+    if (visible) {
+      fpEmailRef.current = prefillEmail || "";
+      setFpEmail(prefillEmail || "");
+      setFpPhone("");
+      setStep("email");
+      setFpOtp("");
+      setFpResetToken("");
+      setFpNewPassword("");
+      setFpConfirmPassword("");
+      setFpMethod("email");
+      setMsg("");
+      setError("");
+      loadFpLockState();
+      if (prefillEmail) loadContactNumber(prefillEmail);
+    }
+  }, [visible, prefillEmail]);
 
   useEffect(() => {
     const t = setInterval(() => {
-      if (!fpLockUntil) { setFpLockRemainingMs(0); return; }
+      if (!fpLockUntil) {
+        setFpLockRemainingMs(0);
+        return;
+      }
       const remaining = fpLockUntil - Date.now();
       setFpLockRemainingMs(remaining <= 0 ? 0 : remaining);
     }, 500);
@@ -216,58 +214,58 @@ useEffect(() => {
     }
   };
 
-const sendOtp = async () => {
-  setError("");
-  setMsg("");
+  const sendOtp = async () => {
+    setError("");
+    setMsg("");
 
-  if (fpMethod === "sms") {
-    if (!fpPhone) {
-      setError("No phone number on file for this account.");
+    if (fpMethod === "sms") {
+      if (!fpPhone) {
+        setError("No phone number on file for this account.");
+        return;
+      }
+      setLoading(true);
+      try {
+        const data = await apiFetch("/send-login-sms-otp", {
+          method: "POST",
+          body: JSON.stringify({ email: fpEmail }),
+        });
+        setStep("otp");
+        setMsg(`OTP sent to ${data.maskedPhone}!`);
+      } catch (e) {
+        setError(e.message || "Failed to send SMS OTP.");
+      } finally {
+        setLoading(false);
+      }
       return;
     }
+
+    // Email branch
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(fpEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+
     setLoading(true);
     try {
-      const data = await apiFetch("/send-login-sms-otp", {
+      await apiFetch("/send-forgot-password-otp", {
         method: "POST",
         body: JSON.stringify({ email: fpEmail }),
       });
       setStep("otp");
-      setMsg(`OTP sent to ${data.maskedPhone}!`);
+      setMsg("OTP sent! Check your email.");
     } catch (e) {
-      setError(e.message || "Failed to send SMS OTP.");
+      setError(e.message || "Failed to send OTP. Try again.");
     } finally {
       setLoading(false);
     }
-    return;
-  }
-
-  // Email branch
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(fpEmail)) {
-    setError("Enter a valid email address.");
-    return;
-  }
-
-  setLoading(true);
-  try {
-    await apiFetch("/send-forgot-password-otp", {
-      method: "POST",
-      body: JSON.stringify({ email: fpEmail }),
-    });
-    setStep("otp");
-    setMsg("OTP sent! Check your email.");
-  } catch (e) {
-    setError(e.message || "Failed to send OTP. Try again.");
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
   const pwChecks = {
-    minLength:      fpNewPassword.length >= 8,
-    hasUpperCase:   /[A-Z]/.test(fpNewPassword),
-    hasLowerCase:   /[a-z]/.test(fpNewPassword),
-    hasNumber:      /\d/.test(fpNewPassword),
+    minLength: fpNewPassword.length >= 8,
+    hasUpperCase: /[A-Z]/.test(fpNewPassword),
+    hasLowerCase: /[a-z]/.test(fpNewPassword),
+    hasNumber: /\d/.test(fpNewPassword),
     hasSpecialChar: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(fpNewPassword),
   };
   const pwValid = Object.values(pwChecks).every(Boolean);
@@ -342,12 +340,15 @@ const sendOtp = async () => {
                 {step === "email"
                   ? "Forgot Password"
                   : step === "otp"
-                  ? "Verify OTP"
-                  : step === "password"
-                  ? "Reset Password"
-                  : "All Done!"}
+                    ? "Verify OTP"
+                    : step === "password"
+                      ? "Reset Password"
+                      : "All Done!"}
               </Text>
-              <TouchableOpacity onPress={handleClose} style={modalStyles.closeBtn}>
+              <TouchableOpacity
+                onPress={handleClose}
+                style={modalStyles.closeBtn}
+              >
                 <Ionicons name="close" size={22} color="#555" />
               </TouchableOpacity>
             </View>
@@ -382,95 +383,124 @@ const sendOtp = async () => {
 
             {/* ── Step 1: Email ── */}
             {step === "email" && (
-  <>
-    <Text style={modalStyles.subtitle}>
-      Enter your email and we'll send you a one-time password.
-    </Text>
+              <>
+                <Text style={modalStyles.subtitle}>
+                  Enter your email and we'll send you a one-time password.
+                </Text>
 
-    {/* ── NEW: method toggle goes here ── */}
-    <View style={modalStyles.methodToggle}>
-      <TouchableOpacity
-        onPress={() => setFpMethod("email")}
-        style={[
-          modalStyles.methodBtn,
-          fpMethod === "email" && modalStyles.methodBtnActive,
-        ]}
-      >
-        <Text
-          style={[
-            modalStyles.methodBtnText,
-            fpMethod === "email" && modalStyles.methodBtnTextActive,
-          ]}
-        >
-          Email
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={() => setFpMethod("sms")}
-        style={[
-          modalStyles.methodBtn,
-          fpMethod === "sms" && modalStyles.methodBtnActive,
-        ]}
-      >
-        <Text
-          style={[
-            modalStyles.methodBtnText,
-            fpMethod === "sms" && modalStyles.methodBtnTextActive,
-          ]}
-        >
-          SMS
-        </Text>
-      </TouchableOpacity>
-    </View>
+                {/* ── NEW: method toggle goes here ── */}
+                <View style={modalStyles.methodToggle}>
+                  <TouchableOpacity
+                    onPress={() => setFpMethod("email")}
+                    style={[
+                      modalStyles.methodBtn,
+                      fpMethod === "email" && modalStyles.methodBtnActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        modalStyles.methodBtnText,
+                        fpMethod === "email" && modalStyles.methodBtnTextActive,
+                      ]}
+                    >
+                      Email
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setFpMethod("sms")}
+                    style={[
+                      modalStyles.methodBtn,
+                      fpMethod === "sms" && modalStyles.methodBtnActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        modalStyles.methodBtnText,
+                        fpMethod === "sms" && modalStyles.methodBtnTextActive,
+                      ]}
+                    >
+                      SMS
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-    {/* ── existing / conditional input goes here ── */}
-    {fpMethod === "email" ? (
-      <View style={[modalStyles.inputWrap, modalStyles.inputWrapLocked]}>
-        <Ionicons name="mail-outline" size={18} color="#aaa" style={modalStyles.inputIcon} />
-        <TextInput
-          value={fpEmail}
-          editable={false}
-          style={[modalStyles.input, modalStyles.inputLocked]}
-        />
-        <Ionicons name="lock-closed" size={14} color="#bbb" style={{ marginLeft: 6 }} />
-      </View>
-    ) : (
-  <View style={[modalStyles.inputWrap, modalStyles.inputWrapLocked]}>
-    <Ionicons name="call-outline" size={18} color="#aaa" style={modalStyles.inputIcon} />
-    <TextInput
-      value={fpPhone}
-      editable={false}
-      style={[modalStyles.input, modalStyles.inputLocked]}
-    />
-    <Ionicons name="lock-closed" size={14} color="#bbb" style={{ marginLeft: 6 }} />
-  </View>
-)}
+                {/* ── existing / conditional input goes here ── */}
+                {fpMethod === "email" ? (
+                  <View
+                    style={[modalStyles.inputWrap, modalStyles.inputWrapLocked]}
+                  >
+                    <Ionicons
+                      name="mail-outline"
+                      size={18}
+                      color="#aaa"
+                      style={modalStyles.inputIcon}
+                    />
+                    <TextInput
+                      value={fpEmail}
+                      editable={false}
+                      style={[modalStyles.input, modalStyles.inputLocked]}
+                    />
+                    <Ionicons
+                      name="lock-closed"
+                      size={14}
+                      color="#bbb"
+                      style={{ marginLeft: 6 }}
+                    />
+                  </View>
+                ) : (
+                  <View
+                    style={[modalStyles.inputWrap, modalStyles.inputWrapLocked]}
+                  >
+                    <Ionicons
+                      name="call-outline"
+                      size={18}
+                      color="#aaa"
+                      style={modalStyles.inputIcon}
+                    />
+                    <TextInput
+                      value={fpPhone}
+                      editable={false}
+                      style={[modalStyles.input, modalStyles.inputLocked]}
+                    />
+                    <Ionicons
+                      name="lock-closed"
+                      size={14}
+                      color="#bbb"
+                      style={{ marginLeft: 6 }}
+                    />
+                  </View>
+                )}
 
-    {!!error && <Text style={modalStyles.error}>{error}</Text>}
-    {!!msg && <Text style={modalStyles.success}>{msg}</Text>}
+                {!!error && <Text style={modalStyles.error}>{error}</Text>}
+                {!!msg && <Text style={modalStyles.success}>{msg}</Text>}
 
-    <TouchableOpacity
-      style={[modalStyles.btn, loading && modalStyles.btnDisabled]}
-      onPress={sendOtp}
-      disabled={loading}
-      activeOpacity={0.85}
-    >
-      {loading ? (
-        <ActivityIndicator color="#fff" />
-      ) : (
-        <Text style={modalStyles.btnText}>Send OTP</Text>
-      )}
-    </TouchableOpacity>
-  </>
-)}
+                <TouchableOpacity
+                  style={[modalStyles.btn, loading && modalStyles.btnDisabled]}
+                  onPress={sendOtp}
+                  disabled={loading}
+                  activeOpacity={0.85}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={modalStyles.btnText}>Send OTP</Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
 
             {/* ── Step 2: OTP ── */}
             {step === "otp" && (
               <>
                 <Text style={modalStyles.subtitle}>
                   Enter the OTP sent to{" "}
-                  <Text style={{ color: COLORS.greenDeep, fontFamily: "PlusJakartaSans_700Bold" }}>
-                     {fpMethod === "sms" ? fpPhone : fpEmail}
+                  <Text
+                    style={{
+                      color: COLORS.greenDeep,
+                      fontFamily: "PlusJakartaSans_700Bold",
+                    }}
+                  >
+                    {fpMethod === "sms" ? fpPhone : fpEmail}
                   </Text>
                   .
                 </Text>
@@ -496,8 +526,11 @@ const sendOtp = async () => {
 
                 {!!error && <Text style={modalStyles.error}>{error}</Text>}
 
-               <TouchableOpacity
-                  style={[modalStyles.btn, (loading || isFpLocked) && modalStyles.btnDisabled]}
+                <TouchableOpacity
+                  style={[
+                    modalStyles.btn,
+                    (loading || isFpLocked) && modalStyles.btnDisabled,
+                  ]}
                   onPress={verifyOtp}
                   disabled={loading || isFpLocked}
                   activeOpacity={0.85}
@@ -506,18 +539,21 @@ const sendOtp = async () => {
                     <ActivityIndicator color="#fff" />
                   ) : (
                     <Text style={modalStyles.btnText}>
-                      {isFpLocked ? `Locked (${formatFpRemaining(fpLockRemainingMs)})` : "Verify OTP"}
+                      {isFpLocked
+                        ? `Locked (${formatFpRemaining(fpLockRemainingMs)})`
+                        : "Verify OTP"}
                     </Text>
                   )}
                 </TouchableOpacity>
 
-               <TouchableOpacity
+                <TouchableOpacity
                   style={modalStyles.resendWrap}
                   onPress={sendOtp}
                   disabled={loading || isFpLocked}
                 >
-                
-                  <Text style={modalStyles.resendText}>Didn't receive it? </Text>
+                  <Text style={modalStyles.resendText}>
+                    Didn't receive it?{" "}
+                  </Text>
                   <Text style={modalStyles.resendLink}>Resend OTP</Text>
                 </TouchableOpacity>
               </>
@@ -532,17 +568,32 @@ const sendOtp = async () => {
 
                 {/* New Password */}
                 <View style={modalStyles.inputWrap}>
-                  <Ionicons name="lock-closed-outline" size={18} color="#aaa" style={modalStyles.inputIcon} />
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={18}
+                    color="#aaa"
+                    style={modalStyles.inputIcon}
+                  />
                   <TextInput
                     placeholder="New password"
                     placeholderTextColor="#bbb"
                     value={fpNewPassword}
-                    onChangeText={(v) => { setFpNewPassword(v); setError(""); }}
+                    onChangeText={(v) => {
+                      setFpNewPassword(v);
+                      setError("");
+                    }}
                     secureTextEntry={!showNew}
                     style={[modalStyles.input, { flex: 1 }]}
                   />
-                  <TouchableOpacity onPress={() => setShowNew(!showNew)} style={modalStyles.eyeBtn}>
-                    <Ionicons name={showNew ? "eye-off" : "eye"} size={18} color="#aaa" />
+                  <TouchableOpacity
+                    onPress={() => setShowNew(!showNew)}
+                    style={modalStyles.eyeBtn}
+                  >
+                    <Ionicons
+                      name={showNew ? "eye-off" : "eye"}
+                      size={18}
+                      color="#aaa"
+                    />
                   </TouchableOpacity>
                 </View>
 
@@ -550,20 +601,38 @@ const sendOtp = async () => {
                 {fpNewPassword.length > 0 && (
                   <View style={modalStyles.checklistWrap}>
                     {[
-                      { key: "minLength",      label: "At least 8 characters" },
-                      { key: "hasUpperCase",   label: "One uppercase letter (A-Z)" },
-                      { key: "hasLowerCase",   label: "One lowercase letter (a-z)" },
-                      { key: "hasNumber",      label: "One number (0-9)" },
-                      { key: "hasSpecialChar", label: "One special character (!@#$…)" },
+                      { key: "minLength", label: "At least 8 characters" },
+                      {
+                        key: "hasUpperCase",
+                        label: "One uppercase letter (A-Z)",
+                      },
+                      {
+                        key: "hasLowerCase",
+                        label: "One lowercase letter (a-z)",
+                      },
+                      { key: "hasNumber", label: "One number (0-9)" },
+                      {
+                        key: "hasSpecialChar",
+                        label: "One special character (!@#$…)",
+                      },
                     ].map(({ key, label }) => (
                       <View key={key} style={modalStyles.checkRow}>
                         <Ionicons
-                          name={pwChecks[key] ? "checkmark-circle" : "ellipse-outline"}
+                          name={
+                            pwChecks[key]
+                              ? "checkmark-circle"
+                              : "ellipse-outline"
+                          }
                           size={14}
                           color={pwChecks[key] ? COLORS.greenDeep : "#bbb"}
                           style={{ marginRight: 6 }}
                         />
-                        <Text style={[modalStyles.checkLabel, pwChecks[key] && modalStyles.checkLabelPassed]}>
+                        <Text
+                          style={[
+                            modalStyles.checkLabel,
+                            pwChecks[key] && modalStyles.checkLabelPassed,
+                          ]}
+                        >
                           {label}
                         </Text>
                       </View>
@@ -573,17 +642,32 @@ const sendOtp = async () => {
 
                 {/* Confirm Password */}
                 <View style={modalStyles.inputWrap}>
-                  <Ionicons name="lock-closed-outline" size={18} color="#aaa" style={modalStyles.inputIcon} />
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={18}
+                    color="#aaa"
+                    style={modalStyles.inputIcon}
+                  />
                   <TextInput
                     placeholder="Confirm new password"
                     placeholderTextColor="#bbb"
                     value={fpConfirmPassword}
-                    onChangeText={(v) => { setFpConfirmPassword(v); setError(""); }}
+                    onChangeText={(v) => {
+                      setFpConfirmPassword(v);
+                      setError("");
+                    }}
                     secureTextEntry={!showConfirm}
                     style={[modalStyles.input, { flex: 1 }]}
                   />
-                  <TouchableOpacity onPress={() => setShowConfirm(!showConfirm)} style={modalStyles.eyeBtn}>
-                    <Ionicons name={showConfirm ? "eye-off" : "eye"} size={18} color="#aaa" />
+                  <TouchableOpacity
+                    onPress={() => setShowConfirm(!showConfirm)}
+                    style={modalStyles.eyeBtn}
+                  >
+                    <Ionicons
+                      name={showConfirm ? "eye-off" : "eye"}
+                      size={18}
+                      color="#aaa"
+                    />
                   </TouchableOpacity>
                 </View>
 
@@ -608,13 +692,22 @@ const sendOtp = async () => {
             {step === "done" && (
               <View style={modalStyles.doneWrap}>
                 <View style={modalStyles.doneIcon}>
-                  <Ionicons name="checkmark-circle" size={64} color={COLORS.greenDeep} />
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={64}
+                    color={COLORS.greenDeep}
+                  />
                 </View>
                 <Text style={modalStyles.doneTitle}>Password Reset!</Text>
                 <Text style={modalStyles.doneSubtitle}>
-                  Your password has been updated. You can now log in with your new password.
+                  Your password has been updated. You can now log in with your
+                  new password.
                 </Text>
-                <TouchableOpacity style={modalStyles.btn} onPress={handleClose} activeOpacity={0.85}>
+                <TouchableOpacity
+                  style={modalStyles.btn}
+                  onPress={handleClose}
+                  activeOpacity={0.85}
+                >
                   <Text style={modalStyles.btnText}>Back to Login</Text>
                 </TouchableOpacity>
               </View>
@@ -760,14 +853,14 @@ const modalStyles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.error,
     marginBottom: 10,
-    textAlign: "center", 
+    textAlign: "center",
     fontFamily: "PlusJakartaSans_400Regular",
   },
   success: {
     fontSize: 12,
     color: COLORS.greenDeep,
     marginBottom: 10,
-    textAlign: "center", 
+    textAlign: "center",
     fontFamily: "PlusJakartaSans_400Regular",
   },
   checklistWrap: {
@@ -797,32 +890,32 @@ const modalStyles = StyleSheet.create({
     borderColor: "#e0e0e0",
   },
   methodToggle: {
-  flexDirection: "row",
-  backgroundColor: "#fafafa",
-  borderWidth: 1,
-  borderColor: "#e6e6e6",
-  borderRadius: 12,
-  padding: 4,
-  marginBottom: 14,
-},
-methodBtn: {
-  flex: 1,
-  paddingVertical: 10,
-  borderRadius: 9,
-  alignItems: "center",
-  justifyContent: "center",
-},
-methodBtnActive: {
-  backgroundColor: COLORS.greenDeep,
-},
-methodBtnText: {
-  fontSize: 13,
-  fontFamily: "PlusJakartaSans_700Bold",
-  color: "#999",
-},
-methodBtnTextActive: {
-  color: "#fff",
-},
+    flexDirection: "row",
+    backgroundColor: "#fafafa",
+    borderWidth: 1,
+    borderColor: "#e6e6e6",
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 14,
+  },
+  methodBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  methodBtnActive: {
+    backgroundColor: COLORS.greenDeep,
+  },
+  methodBtnText: {
+    fontSize: 13,
+    fontFamily: "PlusJakartaSans_700Bold",
+    color: "#999",
+  },
+  methodBtnTextActive: {
+    color: "#fff",
+  },
   inputLocked: {
     color: "#888",
   },
@@ -864,20 +957,19 @@ methodBtnTextActive: {
     lineHeight: 19,
   },
   cardTopRow: {
-  width: "100%",
-  flexDirection: "row",
-  alignItems: "center",
-  marginBottom: 4,
-},
-cardBackBtn: {
-  padding: 4,
-},
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  cardBackBtn: {
+    padding: 4,
+  },
 });
 
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 
 export default function LoginScreen({ navigation }) {
-
   const [forgotVisible, setForgotVisible] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -889,14 +981,14 @@ export default function LoginScreen({ navigation }) {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
- const [fontsLoaded, fontError] = useFonts({
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_700Bold,
-});
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_700Bold,
+  });
 
-if (fontError) {
-  console.log("FONT LOAD ERROR:", fontError);
-}
+  if (fontError) {
+    console.log("FONT LOAD ERROR:", fontError);
+  }
   const [lockUntil, setLockUntil] = useState(0);
   const [lockRemainingMs, setLockRemainingMs] = useState(0);
 
@@ -928,7 +1020,7 @@ if (fontError) {
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-      ])
+      ]),
     ).start();
 
     Animated.sequence([
@@ -1004,11 +1096,16 @@ if (fontError) {
     } catch (e) {}
   };
 
-  useEffect(() => { loadLockState(); }, []);
+  useEffect(() => {
+    loadLockState();
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => {
-      if (!lockUntil) { setLockRemainingMs(0); return; }
+      if (!lockUntil) {
+        setLockRemainingMs(0);
+        return;
+      }
       const remaining = lockUntil - Date.now();
       setLockRemainingMs(remaining <= 0 ? 0 : remaining);
     }, 500);
@@ -1031,12 +1128,17 @@ if (fontError) {
     const fails = Number((await AsyncStorage.getItem(LS_FAILS)) || "0") + 1;
     if (fails < MAX_FAILS_BEFORE_LOCK) {
       await AsyncStorage.setItem(LS_FAILS, String(fails));
-      setAuthError(`Invalid credentials. ${MAX_FAILS_BEFORE_LOCK - fails} attempt(s) left.`);
+      setAuthError(
+        `Invalid credentials. ${MAX_FAILS_BEFORE_LOCK - fails} attempt(s) left.`,
+      );
       return;
     }
-    const prevLevel = Number((await AsyncStorage.getItem(LS_LOCK_LEVEL)) || "0");
+    const prevLevel = Number(
+      (await AsyncStorage.getItem(LS_LOCK_LEVEL)) || "0",
+    );
     const newLevel = prevLevel + 1;
-    const lockMinutes = BASE_LOCK_MINUTES + (newLevel - 1) * LOCK_INCREMENT_MINUTES;
+    const lockMinutes =
+      BASE_LOCK_MINUTES + (newLevel - 1) * LOCK_INCREMENT_MINUTES;
     const until = Date.now() + lockMinutes * 60 * 1000;
     await Promise.all([
       AsyncStorage.setItem(LS_FAILS, "0"),
@@ -1056,13 +1158,15 @@ if (fontError) {
 
   useEffect(() => {
     if (authError || Object.keys(errors).length > 0) {
-      Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
     } else {
       fadeAnim.setValue(0);
     }
   }, [errors, authError]);
-
-
 
   const login = async () => {
     if (isLocked) {
@@ -1099,9 +1203,17 @@ if (fontError) {
         body: JSON.stringify({ email, password }),
       });
 
+      if (data?.mobileSession) {
+        await saveMobileSession(data.mobileSession);
+      }
+
       if (data.success === true) {
         const uid = String(
-          data.user?.id ?? data.user?.userId ?? data.user?.user_id ?? data.userId ?? data.id
+          data.user?.id ??
+            data.user?.userId ??
+            data.user?.user_id ??
+            data.userId ??
+            data.id,
         );
 
         if (!uid || uid === "undefined" || uid === "null") {
@@ -1111,51 +1223,54 @@ if (fontError) {
         // Fire independent writes together instead of one-by-one — same result, faster.
         await Promise.all([
           clearLockout(),
-          AsyncStorage.setItem('@user', JSON.stringify({
-            id:     data.user?.id,
-            name:   data.user?.name,
-            email:  data.user?.email || email,
-            role:   data.user?.role,
-            branch: data.user?.branch,
-            brand:  data.user?.brand,
-          })),
+          AsyncStorage.setItem(
+            "@user",
+            JSON.stringify({
+              id: data.user?.id,
+              name: data.user?.name,
+              email: data.user?.email || email,
+              role: data.user?.role,
+              branch: data.user?.branch,
+              brand: data.user?.brand,
+            }),
+          ),
           setItem("userId", uid),
           setItem("userEmail", data.user?.email || email),
         ]);
 
         const loginEmail = String(data.user?.email || email).toLowerCase();
-const skipOtpTestAccounts = ["franchisee@test.com", "manager@test.com"];
+        const skipOtpTestAccounts = ["franchisee@test.com", "manager@test.com"];
 
-const firstTime = await isFirstTimeOnDevice(email);
-const trusted = !firstTime && (await isOtpTrusted(email));
+        const firstTime = await isFirstTimeOnDevice(email);
+        const trusted = !firstTime && (await isOtpTrusted(email));
 
-let needOtp;
-if (skipOtpTestAccounts.includes(loginEmail)) {
-  needOtp = false;
-} else if (firstTime) {
-  needOtp = true;
-} else if (trusted) {
-  needOtp = false;
-} else {
-  needOtp = true;
-}
+        let needOtp;
+        if (skipOtpTestAccounts.includes(loginEmail)) {
+          needOtp = false;
+        } else if (firstTime) {
+          needOtp = true;
+        } else if (trusted) {
+          needOtp = false;
+        } else {
+          needOtp = true;
+        }
 
-if (needOtp) {
-  await setItem("otpEmail", data.user?.email || email);
-  await apiFetch("/send-otp-after-login", {
-    method: "POST",
-    body: JSON.stringify({ email: data.user?.email || email }),
-  });
-  navigation.navigate("Otp", {
-  email: data.user?.email || email,
-  firstTime,
-});
-  return;
-}
+        if (needOtp) {
+          await setItem("otpEmail", data.user?.email || email);
+          await apiFetch("/send-otp-after-login", {
+            method: "POST",
+            body: JSON.stringify({ email: data.user?.email || email }),
+          });
+          navigation.navigate("Otp", {
+            email: data.user?.email || email,
+            firstTime,
+          });
+          return;
+        }
 
-await markDeviceSeen(email);
-navigation.replace("Main");
-return;
+        await markDeviceSeen(email);
+        navigation.replace("Main");
+        return;
       }
 
       await applyFailedAttempt();
@@ -1198,7 +1313,10 @@ return;
             <Animated.View
               style={[
                 styles.logoBadge,
-                { transform: [{ scale: logoBadgeScale }], opacity: cardOpacity },
+                {
+                  transform: [{ scale: logoBadgeScale }],
+                  opacity: cardOpacity,
+                },
               ]}
             >
               <Image
@@ -1209,30 +1327,43 @@ return;
             </Animated.View>
 
             <Animated.View
-  style={[
-    styles.card,
-    {
-      opacity: cardOpacity,
-      transform: [{ translateY: cardTranslate }],
-    },
-  ]}
->
-  <View style={styles.cardTopRow}>
-    <TouchableOpacity
-      onPress={() => navigation.navigate("Splash")}
-      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-      style={styles.cardBackBtn}
-    >
-      <Ionicons name="arrow-back" size={20} color={COLORS.greenDeep} />
-    </TouchableOpacity>
-  </View>
+              style={[
+                styles.card,
+                {
+                  opacity: cardOpacity,
+                  transform: [{ translateY: cardTranslate }],
+                },
+              ]}
+            >
+              <View style={styles.cardTopRow}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate("Splash")}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={styles.cardBackBtn}
+                >
+                  <Ionicons
+                    name="arrow-back"
+                    size={20}
+                    color={COLORS.greenDeep}
+                  />
+                </TouchableOpacity>
+              </View>
 
-  <Text style={styles.title}>Welcome back</Text>
-  <Text style={styles.subtitle}>Log in to manage your franchise</Text>
+              <Text style={styles.title}>Welcome back</Text>
+              <Text style={styles.subtitle}>
+                Log in to manage your franchise
+              </Text>
 
               {!!authError && (
-                <Animated.View style={[styles.errorBanner, { opacity: fadeAnim }]}>
-                  <Ionicons name="alert-circle" size={15} color={COLORS.error} style={{ marginRight: 6 }} />
+                <Animated.View
+                  style={[styles.errorBanner, { opacity: fadeAnim }]}
+                >
+                  <Ionicons
+                    name="alert-circle"
+                    size={15}
+                    color={COLORS.error}
+                    style={{ marginRight: 6 }}
+                  />
                   <Text style={styles.error}>{authError}</Text>
                 </Animated.View>
               )}
@@ -1259,13 +1390,17 @@ return;
                       setEmail(v);
                       setAuthError("");
                       // Clear the field error while typing — re-validated on submit/blur
-                      if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
+                      if (errors.email)
+                        setErrors((prev) => ({ ...prev, email: "" }));
                     }}
                     onFocus={() => setEmailFocused(true)}
                     onBlur={() => {
                       setEmailFocused(false);
                       if (email) {
-                        setErrors((prev) => ({ ...prev, email: validateEmail(email) }));
+                        setErrors((prev) => ({
+                          ...prev,
+                          email: validateEmail(email),
+                        }));
                       }
                     }}
                     style={styles.input}
@@ -1273,7 +1408,9 @@ return;
                     autoCapitalize="none"
                   />
                 </View>
-                {!!errors.email && <Text style={styles.fieldError}>{errors.email}</Text>}
+                {!!errors.email && (
+                  <Text style={styles.fieldError}>{errors.email}</Text>
+                )}
               </View>
 
               <View style={styles.inputWrap}>
@@ -1298,13 +1435,17 @@ return;
                     onChangeText={(v) => {
                       setPassword(v);
                       setAuthError("");
-                      if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
+                      if (errors.password)
+                        setErrors((prev) => ({ ...prev, password: "" }));
                     }}
                     onFocus={() => setPasswordFocused(true)}
                     onBlur={() => {
                       setPasswordFocused(false);
                       if (!password) {
-                        setErrors((prev) => ({ ...prev, password: "Password is required" }));
+                        setErrors((prev) => ({
+                          ...prev,
+                          password: "Password is required",
+                        }));
                       }
                     }}
                     style={[styles.input, { flex: 1 }]}
@@ -1314,13 +1455,18 @@ return;
                     style={styles.eyeIcon}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color="#9a9a9a" />
+                    <Ionicons
+                      name={showPassword ? "eye-off" : "eye"}
+                      size={20}
+                      color="#9a9a9a"
+                    />
                   </TouchableOpacity>
                 </View>
-                {!!errors.password && <Text style={styles.fieldError}>{errors.password}</Text>}
+                {!!errors.password && (
+                  <Text style={styles.fieldError}>{errors.password}</Text>
+                )}
               </View>
 
-              
               {/* ── Forgot Password trigger ── opens modal, pre-fills email */}
               <TouchableOpacity
                 style={styles.forgotWrap}
@@ -1344,12 +1490,13 @@ return;
 
               <View style={styles.applyWrap}>
                 <Text style={styles.applyText}>Don't have an account?</Text>
-                <TouchableOpacity onPress={() => navigation.navigate("FranchiseForm")}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate("FranchiseForm")}
+                >
                   <Text style={styles.applyLink}>Apply here</Text>
                 </TouchableOpacity>
               </View>
             </Animated.View>
-            
           </ScrollView>
         </KeyboardAvoidingView>
       </ImageBackground>
@@ -1360,7 +1507,9 @@ return;
           pointerEvents="none"
           style={[styles.splashOverlay, { opacity: splashOpacity }]}
         >
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.cream }]} />
+          <View
+            style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.cream }]}
+          />
           <Animated.View
             style={[
               styles.splashGlow,
@@ -1500,7 +1649,12 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.75,
   },
-  buttonText: { color: "#ffffff", fontSize: 14, fontFamily: "PlusJakartaSans_700Bold", letterSpacing: 0.5 },
+  buttonText: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontFamily: "PlusJakartaSans_700Bold",
+    letterSpacing: 0.5,
+  },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -1514,7 +1668,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     color: COLORS.error,
-    textAlign: "center", 
+    textAlign: "center",
     fontFamily: "PlusJakartaSans_400Regular",
   },
   fieldError: {
@@ -1522,11 +1676,15 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     marginTop: 5,
     marginLeft: 4,
-    textAlign: "center", 
+    textAlign: "center",
     fontFamily: "PlusJakartaSans_400Regular",
   },
   applyWrap: { flexDirection: "row", justifyContent: "center", marginTop: 20 },
-  applyText: { fontSize: 12, color: "#7c8b7c", fontFamily: "PlusJakartaSans_400Regular" },
+  applyText: {
+    fontSize: 12,
+    color: "#7c8b7c",
+    fontFamily: "PlusJakartaSans_400Regular",
+  },
   applyLink: {
     fontSize: 12,
     color: COLORS.green700,

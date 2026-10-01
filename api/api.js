@@ -1,45 +1,81 @@
-import Constants from "expo-constants";
-import { getItem, removeItem } from "../utils/storage";
+import { getItem, setItem, removeItem } from "../utils/storage";
 import { Platform } from "react-native";
 
-// Uses Expo's built-in env system (no @env / react-native-dotenv needed).
-// EXPO_PUBLIC_ prefixed vars are inlined at build time by Metro/EAS,
-// so they work identically in dev and in TestFlight/production builds.
 export const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
-async function getDeviceToken() {
-  return await getItem("device_token");
+async function getDeviceId() {
+  let deviceId = await getItem("device_id");
+
+  if (!deviceId) {
+    deviceId = `${Platform.OS}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2)}`;
+
+    await setItem("device_id", deviceId);
+  }
+
+  return deviceId;
 }
 
-export async function clearDeviceToken() {
+async function getMobileSession() {
+  return await getItem("mobile_session");
+}
+
+export async function saveMobileSession(token) {
+  if (!token) return;
+
+  await setItem("mobile_session", token);
+}
+
+export async function clearMobileSession() {
   try {
-    await removeItem("device_token");
+    await removeItem("mobile_session");
   } catch (e) {
-    console.log("Failed to clear device token:", e);
+    console.log("Failed to clear mobile session:", e);
   }
 }
 
 export async function apiFetch(path, options = {}) {
-  const token = await getDeviceToken();
+  const deviceId = await getDeviceId();
+  const mobileSession = await getMobileSession();
 
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
-    credentials: "include",
+
     headers: {
       "Content-Type": "application/json",
       "X-Client": "mobile",
-      ...(token ? { "x-device-token": token } : {}),
+      "X-Device-ID": deviceId,
+      "X-Device-Platform": Platform.OS,
+
+      ...(mobileSession
+        ? {
+            "X-Mobile-Session": mobileSession,
+          }
+        : {}),
+
       ...(options.headers || {}),
     },
   });
+
   let data = null;
-  try { data = await res.json(); } catch {}
+
+  try {
+    data = await res.json();
+  } catch {}
 
   if (!res.ok) {
-    const err = new Error(data?.message || "Request failed");
+    if (res.status === 401 && data?.sessionExpired) {
+      await clearMobileSession();
+    }
+
+    const err = new Error(data?.message || data?.error || "Request failed");
+
     err.status = res.status;
     err.data = data;
+
     throw err;
   }
+
   return data;
 }
