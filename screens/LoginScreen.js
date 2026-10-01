@@ -1246,35 +1246,70 @@ export default function LoginScreen({ navigation }) {
           setItem("userEmail", data.user?.email || email),
         ]);
 
-        const firstTime = await isFirstTimeOnDevice(email);
+        const loginEmail = String(data.user?.email || email).toLowerCase();
+        const firstTime = await isFirstTimeOnDevice(loginEmail);
+        const trusted = !firstTime && (await isOtpTrusted(loginEmail));
 
-        // Backend decides whether OTP is required.
-        if (data.skipOtp === false) {
-          await setItem("otpEmail", data.user?.email || email);
+        console.log("🔐 OTP TRUST CHECK:", {
+          email: loginEmail,
+          firstTime,
+          trusted,
+          backendSkipOtp: data.skipOtp,
+          hasMobileSession: !!data.mobileSession,
+        });
 
-          await apiFetch("/send-otp-after-login", {
-            method: "POST",
-            body: JSON.stringify({
-              email: data.user?.email || email,
-            }),
-          });
+        // Backend already created a session.
+        // No OTP is required.
+        if (data.skipOtp === true) {
+          if (!data.mobileSession) {
+            throw new Error("Mobile session was not created.");
+          }
 
-          navigation.navigate("Otp", {
-            email: data.user?.email || email,
-            firstTime,
-          });
-
+          await markDeviceSeen(loginEmail);
+          navigation.replace("Main");
           return;
         }
 
-        // Backend skipped OTP, so a mobile session MUST have been issued.
-        if (!data.mobileSession) {
-          throw new Error("Mobile session was not created.");
+        // Backend wants OTP, but this device is still inside
+        // the user's 30-day "Remember me" period.
+        if (trusted) {
+          // IMPORTANT:
+          // We still need a real server-side mobile session.
+          // Since /login did not create one when skipOtp === false,
+          // ask the backend for a trusted-device session here.
+          const trustedData = await apiFetch("/mobile/trusted-login", {
+            method: "POST",
+            body: JSON.stringify({
+              email: loginEmail,
+            }),
+          });
+
+          if (!trustedData?.mobileSession) {
+            throw new Error("Trusted mobile session was not created.");
+          }
+
+          await saveMobileSession(trustedData.mobileSession);
+          await markDeviceSeen(loginEmail);
+
+          navigation.replace("Main");
+          return;
         }
 
-        await markDeviceSeen(email);
+        // Not remembered/trusted → OTP normally.
+        await setItem("otpEmail", loginEmail);
 
-        navigation.replace("Main");
+        await apiFetch("/send-otp-after-login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: loginEmail,
+          }),
+        });
+
+        navigation.navigate("Otp", {
+          email: loginEmail,
+          firstTime,
+        });
+
         return;
       }
 
