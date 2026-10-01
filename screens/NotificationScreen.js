@@ -10,16 +10,14 @@ import {
   Platform,
   StatusBar,
   ActivityIndicator,
-  Dimensions,
   AppState,
   DeviceEventEmitter,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { useAudioPlayer } from "expo-audio";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Defs, Pattern, Circle, Rect } from "react-native-svg";
 import {
   useFonts,
   PlusJakartaSans_400Regular,
@@ -27,20 +25,19 @@ import {
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { apiFetch } from "../api/api";
 
-const { width } = Dimensions.get("window");
 const TING_SOUND = require("../assets/sounds/ting.mp3");
 const SOUND_CHANNEL_ID = "ifranchise-alerts-v2";
 const TOP_BANNER_DURATION = 4200;
 const USE_GLOBAL_NOTIFICATION_MANAGER = true;
 const GLOBAL_NOTIFICATION_CHANGE_EVENT = "ifranchise-notifications-changed";
 
-// ─── Fonts — same as Announcement screen ───────────────────────────────────────
+// ─── Fonts ────────────────────────────────────────────────────────────────────
 const MONO = "PlusJakartaSans_400Regular";
 const BOLD = "PlusJakartaSans_700Bold";
 
-// ─── Brand palette — same cream + green + gold family as Announcement screen ───
+// ─── Palette — same light, flat, green-tinted look as the Dashboard ──────────
 const T = {
-  green900: "#2c5c16",
+  green900: "#1f4310",
   green800: "#2c5c16",
   green700: "#2c5c16",
   green600: "#5aa628",
@@ -48,32 +45,26 @@ const T = {
   green200: "#bfe3a0",
   green100: "#dcefc9",
   green50: "#f1f8e8",
+  action: "#4b8a26",
 
-  teal800: "#a9822c",
-  teal700: "#c0983a",
   teal600: "#d4a63c",
-  teal100: "#f6ecd2",
   teal50: "#fbf3df",
-
-  yellow: "#d4a63c",
   gold: "#d4a63c",
   goldDark: "#b9822a",
 
   white: "#FFFFFF",
-  bg: "#FFFFFF",
-  border: "rgba(44,92,22,0.14)",
-  ink: "#2c5c16",
-  textDark: "#2c5c16",
-  muted: "rgba(44,92,22,0.62)",
-  mutedLt: "rgba(44,92,22,0.38)",
-  mutedXlt: "rgba(44,92,22,0.30)",
+  page: "#F6F9F2",
+  chip: "#F3F6F0",
+  border: "rgba(44,92,22,0.13)",
+  border2: "rgba(44,92,22,0.22)",
+  ink: "#141c16",
+  gray: "#6b7768",
+  grayLt: "#9aa596",
 
   blue: "#3B82F6",
   blueBg: "#EFF6FF",
   orange: "#E59A22",
   orangeBg: "#FFF8E8",
-  purple: "#9A6B1F",
-  purpleBg: "#FBF3DF",
   red: "#D94A4A",
   redBg: "#FFF1F1",
 };
@@ -200,125 +191,38 @@ async function showAppOpenHeadsUpIfNeeded() {
 
 showAppOpenHeadsUpIfNeeded();
 
-// ─── Animated wave layer — copied from Announcement screen styling ─────────────
-function WaveLayer() {
-  const a1 = useRef(new Animated.Value(0)).current;
-  const a2 = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.timing(a1, {
-        toValue: 1,
-        duration: 7000,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    ).start();
-
-    Animated.loop(
-      Animated.timing(a2, {
-        toValue: 1,
-        duration: 5200,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    ).start();
-  }, []);
-
-  const tx1 = a1.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const tx2 = a2.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const W = width * 3;
-  const H = 60;
-
-  const mkW = (yB, amp) =>
-    `M0,${yB} ` +
-    Array.from({ length: 12 }, (_, i) => {
-      const x0 = (i / 12) * W;
-      const x1 = ((i + 0.5) / 12) * W;
-      const x2 = ((i + 1) / 12) * W;
-      return `C${x0 + W / 24},${yB - amp} ${x1 - W / 24},${yB + amp} ${x2},${yB}`;
-    }).join(" ") +
-    ` L${W},${H} L0,${H} Z`;
-
+// ─── Small building blocks ─────────────────────────────────────────────────────
+function IconChip({ name, color = T.ink, bg = T.chip, size = 34 }) {
   return (
     <View
       style={{
-        overflow: "hidden",
-        height: H,
-        position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: 0,
+        width: size,
+        height: size,
+        borderRadius: size * 0.3,
+        backgroundColor: bg,
+        borderWidth: 1,
+        borderColor: `${color}30`,
+        alignItems: "center",
+        justifyContent: "center",
       }}
-      pointerEvents="none"
     >
-      <Animated.View style={{ position: "absolute", transform: [{ translateX: tx1 }] }}>
-        <Svg width={W} height={H}>
-          <Path d={mkW(24, 10)} fill="rgba(255,255,255,0.20)" />
-        </Svg>
-      </Animated.View>
-
-      <Animated.View style={{ position: "absolute", transform: [{ translateX: tx2 }] }}>
-        <Svg width={W} height={H}>
-          <Path d={mkW(32, 7)} fill="rgba(255,255,255,0.12)" />
-        </Svg>
-      </Animated.View>
+      <Ionicons name={name} size={size * 0.5} color={color} />
     </View>
   );
 }
 
-// ─── Rising pollen dots — same as Announcement screen ──────────────────────────
-function Pollen({ x, delay, dur }) {
-  const a = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(a, {
-          toValue: 1,
-          duration: dur,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-      ])
-    ).start();
-  }, []);
-
-  const ty = a.interpolate({ inputRange: [0, 1], outputRange: [0, -80] });
-  const op = a.interpolate({
-    inputRange: [0, 0.1, 0.8, 1],
-    outputRange: [0, 0.5, 0.2, 0],
-  });
-  const sc = a.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.2] });
-
+// Green bar + icon + title — same card heading as the Dashboard
+function SectionHead({ icon, title, sub }) {
   return (
-    <Animated.View
-      style={{
-        position: "absolute",
-        left: x,
-        bottom: 16,
-        width: 5,
-        height: 5,
-        borderRadius: 2.5,
-        backgroundColor: "rgba(255,255,255,0.6)",
-        transform: [{ translateY: ty }, { scale: sc }],
-        opacity: op,
-      }}
-    />
-  );
-}
-
-// ─── Section label ─────────────────────────────────────────────────────────────
-function SectionLabel({ label }) {
-  return (
-    <View style={s.sectionLabelRow}>
-      <LinearGradient
-        colors={["#509820", T.teal600]}
-        style={s.sectionAccent}
-      />
-      <Text style={s.sectionLabelText}>{label}</Text>
+    <View style={s.headRow}>
+      <View style={s.headBar} />
+      {icon ? (
+        <Ionicons name={icon} size={17} color={T.action} style={{ marginRight: 7 }} />
+      ) : null}
+      <View style={{ flex: 1 }}>
+        <Text style={s.headTitle}>{title}</Text>
+        {sub ? <Text style={s.headSub}>{sub}</Text> : null}
+      </View>
     </View>
   );
 }
@@ -329,50 +233,43 @@ const TYPE_CONFIG = {
     icon: "cube-outline",
     color: T.goldDark,
     bg: T.teal50,
-    label: "Order Placed",
-    gradient: [T.gold, T.goldDark],
+    label: "Order placed",
   },
   order_shipping: {
     icon: "bicycle-outline",
     color: T.green800,
     bg: T.green50,
-    label: "Order Shipped",
-    gradient: ["#2c5c16", "#509820"],
+    label: "Order shipped",
   },
   order_received: {
     icon: "checkmark-circle-outline",
     color: T.green800,
     bg: T.green50,
-    label: "Order Received",
-    gradient: ["#2c5c16", "#509820"],
+    label: "Order received",
   },
   order_cancelled: {
     icon: "close-circle-outline",
     color: T.red,
     bg: T.redBg,
-    label: "Order Cancelled",
-    gradient: ["#B73C3C", "#E05A5A"],
+    label: "Order cancelled",
   },
   announcement: {
     icon: "megaphone-outline",
     color: T.goldDark,
     bg: T.teal50,
     label: "Announcement",
-    gradient: [T.gold, T.goldDark],
   },
   low_stock: {
     icon: "alert-circle-outline",
     color: T.orange,
     bg: T.orangeBg,
-    label: "Low Stock",
-    gradient: ["#D88A18", "#EFB54A"],
+    label: "Low stock",
   },
   default: {
     icon: "notifications-outline",
     color: T.green800,
     bg: T.green50,
     label: "Notification",
-    gradient: ["#2c5c16", "#509820"],
   },
 };
 
@@ -387,7 +284,7 @@ function groupByUrgency(items) {
 
   if (outOfStock.length > 0) {
     groups.push({
-      label: "Out of Stock",
+      label: "Out of stock",
       items: outOfStock,
       color: T.red,
       bg: T.redBg,
@@ -396,7 +293,7 @@ function groupByUrgency(items) {
 
   if (runningLow.length > 0) {
     groups.push({
-      label: "Running Low",
+      label: "Running low",
       items: runningLow,
       color: T.orange,
       bg: T.orangeBg,
@@ -466,9 +363,9 @@ function NotifRow({ item, onRead, navigation, delay = 0 }) {
     }
   };
 
-const handleLowStockItemPress = (ing) => {
-  navigation.navigate("Shop", { openItemName: ing.name });
-};
+  const handleLowStockItemPress = (ing) => {
+    navigation.navigate("Shop", { openItemName: ing.name });
+  };
 
   const handlePress = () => {
     onRead(item.id);
@@ -488,176 +385,128 @@ const handleLowStockItemPress = (ing) => {
     }
   };
 
+  const hint =
+    item.type === "low_stock"
+      ? expanded
+        ? "Tap to collapse stock details"
+        : "Tap to view stock details"
+      : item.type === "announcement"
+      ? "Tap to open announcement"
+      : item.type?.startsWith("order_")
+      ? "Tap to view order"
+      : item.is_read
+      ? "Read"
+      : "Tap to mark as read";
+
   return (
-    <Animated.View
-      style={{
-        opacity,
-        transform: [{ translateX }],
-      }}
-    >
+    <Animated.View style={{ opacity, transform: [{ translateX }] }}>
       <TouchableOpacity
         activeOpacity={0.86}
         onPress={handlePress}
-        style={[s.card, !item.is_read && s.cardUnread]}
+        style={[
+          s.card,
+          !item.is_read && { borderLeftWidth: 4, borderLeftColor: cfg.color },
+        ]}
       >
-        <LinearGradient colors={cfg.gradient} style={s.cardAccent} />
+        <View style={s.cardHeader}>
+          <IconChip name={cfg.icon} color={cfg.color} bg={cfg.bg} size={38} />
 
-        <View style={s.cardBody}>
-          <View style={s.cardHeader}>
-            <LinearGradient
-              colors={cfg.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={s.iconChip}
-            >
-              <Ionicons name={cfg.icon} size={18} color={T.white} />
-            </LinearGradient>
-
-            <View style={s.cardHeaderText}>
-              <View style={s.badgeRow}>
-                <View
-                  style={[
-                    s.typeBadge,
-                    { backgroundColor: cfg.bg, borderColor: `${cfg.color}28` },
-                  ]}
-                >
-                  <Text style={[s.typeBadgeTxt, { color: cfg.color }]}>
-                    {cfg.label}
-                  </Text>
-                </View>
-
-                {!item.is_read && (
-                  <View style={s.newBadge}>
-                    <Text style={s.newBadgeTxt}>NEW</Text>
-                  </View>
-                )}
-
-                <Text style={s.timeAgo}>{timeAgo(item.created_at)}</Text>
-
-                {item.type === "low_stock" && (
-                  <Ionicons
-                    name={expanded ? "chevron-up" : "chevron-down"}
-                    size={14}
-                    color={T.mutedLt}
-                    style={{ marginLeft: "auto" }}
-                  />
-                )}
+          <View style={s.cardHeaderText}>
+            <View style={s.metaRow}>
+              <View style={[s.typeBadge, { backgroundColor: cfg.bg }]}>
+                <Text style={[s.typeBadgeTxt, { color: cfg.color }]}>
+                  {cfg.label}
+                </Text>
               </View>
-
-              <Text style={s.notifTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
+              {!item.is_read && <View style={[s.unreadDot, { backgroundColor: cfg.color }]} />}
+              <Text style={s.timeAgo}>{timeAgo(item.created_at)}</Text>
             </View>
-          </View>
 
-          <Text style={s.notifBody}>{item.body}</Text>
-
-          {item.type === "low_stock" && expanded && (
-            <View style={s.expandedWrap}>
-              {loadingItems ? (
-                <ActivityIndicator
-                  size="small"
-                  color={T.orange}
-                  style={{ marginTop: 8 }}
-                />
-              ) : lowStockItems.length === 0 ? (
-                <Text style={s.expandedEmpty}>No items found.</Text>
-              ) : (
-                groupByUrgency(lowStockItems).map((group) => {
-                  const isCollapsed = collapsedGroups[group.label];
-
-                  return (
-                    <View key={group.label} style={s.branchGroup}>
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => toggleGroup(group.label)}
-                        style={s.branchHeaderRow}
-                      >
-                        <View
-                          style={[
-                            s.urgencyDot,
-                            { backgroundColor: group.color },
-                          ]}
-                        />
-
-                        <Text style={s.branchHeaderTxt}>{group.label}</Text>
-
-                        <View
-                          style={[
-                            s.branchCountChip,
-                            { backgroundColor: group.bg },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              s.branchCountTxt,
-                              { color: group.color },
-                            ]}
-                          >
-                            {group.items.length}
-                          </Text>
-                        </View>
-
-                        <Ionicons
-                          name={isCollapsed ? "chevron-down" : "chevron-up"}
-                          size={13}
-                          color={T.mutedLt}
-                          style={{ marginLeft: 4 }}
-                        />
-                      </TouchableOpacity>
-
-                      {!isCollapsed &&
-  group.items.map((ing, i) => (
-    <TouchableOpacity
-      key={`${group.label}-${i}`}
-      activeOpacity={0.7}
-      onPress={() => handleLowStockItemPress(ing)}
-      style={s.lowStockRow}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={s.lowStockName}>{ing.name}</Text>
-      </View>
-
-      <View style={s.lowStockBadge}>
-        <Text style={s.lowStockStock}>
-          {ing.stock} / {ing.min_stock} {ing.unit}
-        </Text>
-      </View>
-    </TouchableOpacity>
-  ))}
-                    </View>
-                  );
-                })
-              )}
-            </View>
-          )}
-
-          <View style={s.tapHint}>
-            <Text style={s.tapHintTxt}>
-              {item.type === "low_stock"
-                ? expanded
-                  ? "Tap to collapse stock details"
-                  : "Tap to view stock details"
-                : item.type === "announcement"
-                ? "Tap to open announcement"
-                : item.type?.startsWith("order_")
-                ? "Tap to view order"
-                : item.is_read
-                ? "Notification read"
-                : "Tap to mark as read"}
+            <Text style={s.notifTitle} numberOfLines={2}>
+              {item.title}
             </Text>
-            <Ionicons
-              name={
-                item.type === "low_stock"
-                  ? expanded
-                    ? "chevron-up"
-                    : "chevron-down"
-                  : "chevron-forward"
-              }
-              size={10}
-              color={T.mutedLt}
-            />
           </View>
+        </View>
+
+        <Text style={s.notifBody}>{item.body}</Text>
+
+        {item.type === "low_stock" && expanded && (
+          <View style={s.expandedWrap}>
+            {loadingItems ? (
+              <ActivityIndicator
+                size="small"
+                color={T.orange}
+                style={{ marginVertical: 10 }}
+              />
+            ) : lowStockItems.length === 0 ? (
+              <Text style={s.expandedEmpty}>No items found.</Text>
+            ) : (
+              groupByUrgency(lowStockItems).map((group) => {
+                const isCollapsed = collapsedGroups[group.label];
+
+                return (
+                  <View key={group.label} style={s.group}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => toggleGroup(group.label)}
+                      style={s.groupHead}
+                    >
+                      <View style={[s.urgencyDot, { backgroundColor: group.color }]} />
+                      <Text style={s.groupTxt}>{group.label}</Text>
+                      <View style={[s.groupCount, { backgroundColor: group.bg }]}>
+                        <Text style={[s.groupCountTxt, { color: group.color }]}>
+                          {group.items.length}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }} />
+                      <Ionicons
+                        name={isCollapsed ? "chevron-down" : "chevron-up"}
+                        size={14}
+                        color={T.grayLt}
+                      />
+                    </TouchableOpacity>
+
+                    {!isCollapsed && (
+                      <View style={s.table}>
+                        {group.items.map((ing, i) => (
+                          <TouchableOpacity
+                            key={`${group.label}-${i}`}
+                            activeOpacity={0.7}
+                            onPress={() => handleLowStockItemPress(ing)}
+                            style={[s.stockRow, i > 0 && s.stockRowDivider]}
+                          >
+                            <Text style={s.stockName} numberOfLines={1}>
+                              {ing.name}
+                            </Text>
+                            <View style={[s.stockPill, { backgroundColor: group.bg }]}>
+                              <Text style={[s.stockPillTxt, { color: group.color }]}>
+                                {ing.stock} / {ing.min_stock} {ing.unit}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                );
+              })
+            )}
+          </View>
+        )}
+
+        <View style={s.hintRow}>
+          <Text style={s.hintTxt}>{hint}</Text>
+          <Ionicons
+            name={
+              item.type === "low_stock"
+                ? expanded
+                  ? "chevron-up"
+                  : "chevron-down"
+                : "chevron-forward"
+            }
+            size={12}
+            color={T.grayLt}
+          />
         </View>
       </TouchableOpacity>
     </Animated.View>
@@ -695,9 +544,7 @@ function EmptyState({ filter }) {
 
   return (
     <View style={s.emptyState}>
-      <View style={s.emptyIconWrap}>
-        <Ionicons name={content.icon} size={38} color={T.mutedLt} />
-      </View>
+      <IconChip name={content.icon} color={T.grayLt} size={48} />
       <Text style={s.emptyTitle}>{content.title}</Text>
       <Text style={s.emptySubtitle}>{content.subtitle}</Text>
     </View>
@@ -715,7 +562,6 @@ export default function NotificationsScreen({ navigation, route }) {
     PlusJakartaSans_700Bold,
   });
 
-  const headerAnim = useRef(new Animated.Value(0)).current;
   const scrollViewRef = useRef(null);
   const itemRefs = useRef({});
   const notificationSnapshotRef = useRef(new Map());
@@ -921,15 +767,6 @@ export default function NotificationsScreen({ navigation, route }) {
     }
   };
 
-  useEffect(() => {
-    Animated.timing(headerAnim, {
-      toValue: 1,
-      duration: 380,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, []);
-
   // Ask for notification permission and make Android's default channel audible.
   // This affects every notification type, not only announcements/orders.
   useEffect(() => {
@@ -1100,10 +937,7 @@ export default function NotificationsScreen({ navigation, route }) {
 
     hideTopBanner();
 
-    if (
-      item.id != null &&
-      !String(item.id).startsWith("push:")
-    ) {
+    if (item.id != null && !String(item.id).startsWith("push:")) {
       await markRead(item.id);
     }
 
@@ -1129,21 +963,45 @@ export default function NotificationsScreen({ navigation, route }) {
     { key: "all", label: "All", count: notifications.length },
     { key: "unread", label: "Unread", count: unreadCount },
     { key: "orders", label: "Orders", count: orderCount },
-    {
-      key: "announcements",
-      label: "Announcements",
-      count: announcementCount,
-    },
+    { key: "announcements", label: "Announcements", count: announcementCount },
   ];
+
+  const sectionTitle =
+    filter === "all"
+      ? "All notifications"
+      : filter === "unread"
+      ? "Unread notifications"
+      : filter === "orders"
+      ? "Order notifications"
+      : "Announcement notifications";
+
+  const sectionIcon =
+    filter === "orders"
+      ? "cube-outline"
+      : filter === "announcements"
+      ? "megaphone-outline"
+      : filter === "unread"
+      ? "mail-unread-outline"
+      : "notifications-outline";
 
   if (!fontsLoaded) return null;
 
-  const headerTopPad =
-    Platform.OS === "ios" ? 74 : (StatusBar.currentHeight || 24) + 34;
+  const topPad = Platform.OS === "ios" ? 54 : (StatusBar.currentHeight || 24) + 12;
+  const bannerCfg = topBannerItem ? getTypeConfig(topBannerItem.type) : null;
 
   return (
     <View style={s.root}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+
+      {/* Faint dot grid behind everything, same as the Dashboard */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+            <Circle cx="1.5" cy="1.5" r="1" fill="rgba(44,92,22,0.07)" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#dots)" />
+      </Svg>
 
       {/* ── TOP SLIDE-DOWN IN-APP NOTIFICATION ── */}
       {topBannerItem && (
@@ -1151,180 +1009,97 @@ export default function NotificationsScreen({ navigation, route }) {
           pointerEvents="box-none"
           style={[
             s.topBannerHost,
-            {
-              opacity: topBannerOpacity,
-              transform: [{ translateY: topBannerY }],
-            },
+            { opacity: topBannerOpacity, transform: [{ translateY: topBannerY }] },
           ]}
         >
           <TouchableOpacity
             activeOpacity={0.92}
             onPress={handleTopBannerPress}
-            style={s.topBannerTouchable}
+            style={[s.topBanner, { borderLeftColor: bannerCfg.color }]}
           >
-            <LinearGradient
-              colors={["#2c5c16", "#3b791e", "#509820"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={s.topBanner}
+            <IconChip name={bannerCfg.icon} color={bannerCfg.color} bg={bannerCfg.bg} size={38} />
+
+            <View style={s.topBannerTextWrap}>
+              <Text style={s.topBannerMeta}>iFranchise · now</Text>
+              <Text style={s.topBannerTitle} numberOfLines={1}>
+                {topBannerItem.title || "New notification"}
+              </Text>
+              <Text style={s.topBannerBody} numberOfLines={2}>
+                {topBannerItem.body || "You have a new update."}
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={hideTopBanner}
+              hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+              style={s.topBannerClose}
             >
-              <View style={s.topBannerGoldLine} />
-
-              <View style={s.topBannerIcon}>
-                <Ionicons
-                  name={getTypeConfig(topBannerItem.type).icon}
-                  size={18}
-                  color={T.white}
-                />
-              </View>
-
-              <View style={s.topBannerTextWrap}>
-                <View style={s.topBannerMetaRow}>
-                  <Text style={s.topBannerBrand}>IFRANCHISE</Text>
-                  <View style={s.topBannerNowDot} />
-                  <Text style={s.topBannerNow}>NOW</Text>
-                </View>
-                <Text style={s.topBannerTitle} numberOfLines={1}>
-                  {topBannerItem.title || "New notification"}
-                </Text>
-                <Text style={s.topBannerBody} numberOfLines={2}>
-                  {topBannerItem.body || "You have a new update."}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                onPress={hideTopBanner}
-                hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
-                style={s.topBannerClose}
-              >
-                <Ionicons name="close" size={16} color={T.white} />
-              </TouchableOpacity>
-            </LinearGradient>
+              <Ionicons name="close" size={15} color={T.gray} />
+            </TouchableOpacity>
           </TouchableOpacity>
         </Animated.View>
       )}
 
-      {/* ── HEADER — aligned to Announcement screen ── */}
-      <Animated.View
-        style={{
-          opacity: headerAnim,
-          transform: [
-            {
-              translateY: headerAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [-14, 0],
-              }),
-            },
-          ],
-        }}
-      >
-        <LinearGradient
-          colors={["#2c5c16", "#3b791e", "#509820"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[s.header, { paddingTop: headerTopPad }]}
+      {/* ── TOP BAR ── */}
+      <View style={[s.topBar, { paddingTop: topPad }]}>
+        <TouchableOpacity
+          style={s.sqBtn}
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.8}
         >
-          <WaveLayer />
+          <Ionicons name="chevron-back" size={18} color={T.ink} />
+        </TouchableOpacity>
 
-          {[24, 68, 120, 175, 232, 286].map((x, i) => (
-            <Pollen
-              key={i}
-              x={x}
-              delay={i * 440}
-              dur={2400 + i * 320}
-            />
-          ))}
+        <View style={{ flex: 1, marginHorizontal: 12 }}>
+          <Text style={s.pageTitle}>Notifications</Text>
+          <Text style={s.pageSub}>
+            {unreadCount > 0
+              ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`
+              : "You're all caught up"}
+          </Text>
+        </View>
 
-          <View style={s.headerTop}>
-  <TouchableOpacity
-    style={s.backBtn}
-    onPress={() => navigation.goBack()}
-    activeOpacity={0.8}
-  >
-    <Ionicons name="chevron-back" size={19} color={T.white} />
-  </TouchableOpacity>
+        <TouchableOpacity
+          style={[s.sqBtn, unreadCount === 0 && { opacity: 0.45 }]}
+          onPress={unreadCount > 0 ? markAllRead : undefined}
+          activeOpacity={unreadCount > 0 ? 0.8 : 1}
+        >
+          <Ionicons name="checkmark-done-outline" size={18} color={T.action} />
+        </TouchableOpacity>
+      </View>
 
-  <View style={{ flex: 1, paddingRight: 12 }}>
-    <Text style={s.eyebrow}>IFRANCHISE</Text>
-    <Text style={s.headerTitle}>Notifications</Text>
-              <Text style={s.headerSubtitle}>
-                {unreadCount > 0
-                  ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`
-                  : "You're all caught up"}
-              </Text>
-            </View>
-
-            <View style={s.headerActions}>
-              {unreadCount > 0 && (
-                <View style={s.unreadChip}>
-                  <View style={s.unreadPulseDot} />
-                  <Text style={s.unreadChipText}>{unreadCount}</Text>
-                </View>
-              )}
-
-              <TouchableOpacity
-                style={[
-                  s.iconBtn,
-                  unreadCount === 0 && { opacity: 0.55 },
-                ]}
-                onPress={unreadCount > 0 ? markAllRead : undefined}
-                activeOpacity={unreadCount > 0 ? 0.8 : 1}
-              >
-                <Ionicons
-                  name="checkmark-done-outline"
-                  size={18}
-                  color={T.white}
-                />
-              </TouchableOpacity>
-            </View>
-          </View>
-        </LinearGradient>
-      </Animated.View>
-
-      {/* ── TABS — aligned to Announcement screen ── */}
-      <View style={s.tabsRow}>
+      {/* ── FILTER CHIPS ── */}
+      <View style={s.filterWrap}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 7, paddingVertical: 4 }}
+          contentContainerStyle={{ gap: 8, paddingHorizontal: 18 }}
         >
-          {FILTERS.map((tab) => (
-            <TouchableOpacity
-              key={tab.key}
-              onPress={() => setFilter(tab.key)}
-              activeOpacity={0.8}
-            >
-              {filter === tab.key ? (
-                <LinearGradient
-                  colors={["#2c5c16", "#509820"]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={s.tabOn}
-                >
-                  <Text style={s.tabOnTxt}>{tab.label}</Text>
-                  <View style={s.tabBadge}>
-                    <Text style={s.tabBadgeTxt}>{tab.count}</Text>
-                  </View>
-                </LinearGradient>
-              ) : (
-                <View style={s.tab}>
-                  <Text style={s.tabTxt}>{tab.label}</Text>
-                  {tab.count > 0 && (
-                    <View style={s.tabBadgeOff}>
-                      <Text style={s.tabBadgeOffTxt}>{tab.count}</Text>
-                    </View>
-                  )}
+          {FILTERS.map((tab) => {
+            const on = filter === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => setFilter(tab.key)}
+                activeOpacity={0.8}
+                style={[s.chipBtn, on && s.chipBtnOn]}
+              >
+                <Text style={[s.chipTxt, on && s.chipTxtOn]}>{tab.label}</Text>
+                <View style={[s.chipCount, on && s.chipCountOn]}>
+                  <Text style={[s.chipCountTxt, on && { color: T.white }]}>
+                    {tab.count}
+                  </Text>
                 </View>
-              )}
-            </TouchableOpacity>
-          ))}
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
       {/* ── CONTENT ── */}
       {loading ? (
         <View style={s.loadingWrap}>
-          <ActivityIndicator size="large" color={T.green700} />
+          <ActivityIndicator size="large" color={T.action} />
           <Text style={s.loadingText}>Loading notifications…</Text>
         </View>
       ) : (
@@ -1335,33 +1110,45 @@ export default function NotificationsScreen({ navigation, route }) {
           onRefresh={loadNotifications}
           refreshing={loading}
         >
-          <SectionLabel
-            label={
-              filter === "all"
-                ? "All Notifications"
-                : filter === "unread"
-                ? "Unread Notifications"
-                : filter === "orders"
-                ? "Order Notifications"
-                : "Announcement Notifications"
-            }
-          />
+          {/* Summary callout */}
+          <View style={s.callout}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name="pulse" size={16} color={T.action} />
+              <Text style={s.calloutTitle}>
+                {unreadCount > 0
+                  ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`
+                  : "You're all caught up"}
+              </Text>
+            </View>
+            <Text style={s.calloutBody}>
+              {unreadCount > 0
+                ? "Open a notification to view it, or tap the double check to mark everything as read."
+                : "New order, stock and announcement alerts will show up here."}
+            </Text>
+          </View>
+
+          <View style={{ marginTop: 18 }}>
+            <SectionHead
+              icon={sectionIcon}
+              title={sectionTitle}
+              sub={`${filtered.length} item${filtered.length !== 1 ? "s" : ""}`}
+            />
+          </View>
 
           {filtered.length === 0 ? (
-            <EmptyState filter={filter} />
+            <View style={s.emptyCard}>
+              <EmptyState filter={filter} />
+            </View>
           ) : (
             <View style={s.listWrap}>
               {filtered.map((item, i) => (
                 <View
                   key={item.id}
+                  collapsable={false}
                   ref={(el) => {
                     if (el) itemRefs.current[item.id] = el;
                   }}
-                  style={
-                    highlightedId === item.id
-                      ? s.highlightedCardWrap
-                      : undefined
-                  }
+                  style={highlightedId === item.id ? s.highlightedCardWrap : undefined}
                 >
                   <NotifRow
                     item={item}
@@ -1381,10 +1168,142 @@ export default function NotificationsScreen({ navigation, route }) {
 
 // ─── Styles ─────────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: T.bg,
+  root: { flex: 1, backgroundColor: T.page },
+
+  // Top bar
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    backgroundColor: T.white,
+    borderBottomWidth: 1,
+    borderBottomColor: T.border,
   },
+  sqBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.border2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageTitle: { fontSize: 20, color: T.ink, letterSpacing: -0.5, fontFamily: BOLD },
+  pageSub: { fontSize: 10.5, color: T.gray, marginTop: 1, fontFamily: MONO },
+
+  // Filter chips
+  filterWrap: {
+    paddingVertical: 12,
+  },
+  chipBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: T.white,
+    borderWidth: 1,
+    borderColor: T.border2,
+  },
+  chipBtnOn: { backgroundColor: T.action, borderColor: T.action },
+  chipTxt: { fontSize: 12, color: T.gray, fontFamily: MONO },
+  chipTxtOn: { color: T.white, fontFamily: BOLD },
+  chipCount: {
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 8,
+    backgroundColor: T.chip,
+    alignItems: "center",
+  },
+  chipCountOn: { backgroundColor: "rgba(255,255,255,0.25)" },
+  chipCountTxt: { fontSize: 10, color: T.green800, fontFamily: BOLD },
+
+  // Content
+  scrollContent: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 110 },
+  headRow: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  headBar: { width: 5, height: 22, borderRadius: 3, backgroundColor: T.action, marginRight: 10 },
+  headTitle: { fontSize: 15, color: T.ink, letterSpacing: -0.2, fontFamily: BOLD },
+  headSub: { fontSize: 10.5, color: T.gray, marginTop: 1, fontFamily: MONO },
+
+  callout: {
+    backgroundColor: T.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: T.border,
+    borderLeftWidth: 4,
+    borderLeftColor: T.action,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  calloutTitle: { flex: 1, fontSize: 13.5, color: T.ink, fontFamily: BOLD },
+  calloutBody: { fontSize: 11.5, color: T.gray, marginTop: 5, lineHeight: 17, fontFamily: MONO },
+
+  listWrap: { width: "100%" },
+  highlightedCardWrap: {
+    borderRadius: 16,
+    backgroundColor: T.teal50,
+    borderWidth: 2,
+    borderColor: T.teal600,
+    marginBottom: 10,
+    padding: 2,
+  },
+
+  // Notification card
+  card: {
+    backgroundColor: T.white,
+    borderRadius: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: T.border,
+    padding: 13,
+    overflow: "hidden",
+  },
+  cardHeader: { flexDirection: "row", alignItems: "flex-start" },
+  cardHeaderText: { flex: 1, marginLeft: 11 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 5 },
+  typeBadge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
+  typeBadgeTxt: { fontSize: 10, fontFamily: BOLD },
+  unreadDot: { width: 6, height: 6, borderRadius: 3 },
+  timeAgo: { marginLeft: "auto", fontSize: 10, color: T.grayLt, fontFamily: MONO },
+  notifTitle: { fontSize: 13.5, color: T.ink, lineHeight: 18, fontFamily: BOLD },
+  notifBody: { fontSize: 12, color: T.gray, lineHeight: 17, marginTop: 10, fontFamily: MONO },
+  hintRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 11,
+    paddingTop: 9,
+    borderTopWidth: 1,
+    borderTopColor: T.green50,
+  },
+  hintTxt: { fontSize: 10.5, color: T.grayLt, fontFamily: MONO },
+
+  // Expanded low-stock details
+  expandedWrap: { marginTop: 12, borderTopWidth: 1, borderTopColor: T.green100, paddingTop: 10 },
+  expandedEmpty: { fontSize: 11, color: T.grayLt, fontFamily: MONO },
+  group: { marginBottom: 8 },
+  groupHead: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
+  urgencyDot: { width: 7, height: 7, borderRadius: 4 },
+  groupTxt: { fontSize: 12, color: T.ink, fontFamily: BOLD },
+  groupCount: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1 },
+  groupCountTxt: { fontSize: 10, fontFamily: BOLD },
+  table: { borderRadius: 11, borderWidth: 1, borderColor: T.border, overflow: "hidden", marginTop: 4 },
+  stockRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+    paddingHorizontal: 11,
+    backgroundColor: T.white,
+  },
+  stockRowDivider: { borderTopWidth: 1, borderTopColor: T.green50 },
+  stockName: { flex: 1, fontSize: 12, color: T.ink, fontFamily: BOLD },
+  stockPill: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
+  stockPillTxt: { fontSize: 10.5, fontFamily: BOLD },
 
   // Slide-down heads-up notification
   topBannerHost: {
@@ -1395,484 +1314,48 @@ const s = StyleSheet.create({
     zIndex: 9999,
     elevation: 30,
   },
-  topBannerTouchable: {
-    borderRadius: 17,
-  },
   topBanner: {
-    minHeight: 84,
-    borderRadius: 17,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
-    overflow: "hidden",
+    backgroundColor: T.white,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.24)",
+    borderColor: T.border2,
+    borderLeftWidth: 4,
+    padding: 12,
     shadowColor: "#15350d",
-    shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.24,
-    shadowRadius: 13,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
     elevation: 18,
   },
-  topBannerGoldLine: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-    backgroundColor: T.gold,
-  },
-  topBannerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: "rgba(255,255,255,0.16)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.23)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 2,
-    marginRight: 10,
-  },
-  topBannerTextWrap: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  topBannerMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 3,
-  },
-  topBannerBrand: {
-    fontSize: 7.5,
-    letterSpacing: 1.35,
-    color: "rgba(255,255,255,0.66)",
-    fontFamily: BOLD,
-  },
-  topBannerNowDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: T.gold,
-    marginHorizontal: 6,
-  },
-  topBannerNow: {
-    fontSize: 7.5,
-    color: T.gold,
-    letterSpacing: 0.7,
-    fontFamily: BOLD,
-  },
-  topBannerTitle: {
-    fontSize: 12.5,
-    color: T.white,
-    fontFamily: BOLD,
-    lineHeight: 16,
-  },
-  topBannerBody: {
-    marginTop: 2,
-    fontSize: 10.5,
-    color: "rgba(255,255,255,0.76)",
-    fontFamily: MONO,
-    lineHeight: 14,
-  },
+  topBannerTextWrap: { flex: 1, marginHorizontal: 11 },
+  topBannerMeta: { fontSize: 9.5, color: T.grayLt, marginBottom: 2, fontFamily: MONO },
+  topBannerTitle: { fontSize: 13, color: T.ink, fontFamily: BOLD, lineHeight: 17 },
+  topBannerBody: { marginTop: 2, fontSize: 11, color: T.gray, fontFamily: MONO, lineHeight: 15 },
   topBannerClose: {
     width: 28,
     height: 28,
     borderRadius: 9,
-    backgroundColor: "rgba(255,255,255,0.13)",
+    backgroundColor: T.chip,
     alignItems: "center",
     justifyContent: "center",
-  },
-    backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    marginRight: 10,
-  },
-
-  // Header — same structure as Announcement screen
-  header: {
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-    overflow: "hidden",
-  },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  eyebrow: {
-    fontSize: 9,
-    color: "rgba(255,255,255,0.65)",
-    letterSpacing: 2.2,
-    fontFamily: BOLD,
-  },
-  headerTitle: {
-    fontSize: 20,
-    color: T.white,
-    letterSpacing: -0.4,
-    marginTop: 3,
-    fontFamily: BOLD,
-  },
-  headerSubtitle: {
-    fontSize: 10.5,
-    color: "rgba(255,255,255,0.68)",
-    marginTop: 4,
-    fontFamily: MONO,
-  },
-  headerActions: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-  },
-  iconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-  },
-  unreadChip: {
-    minWidth: 36,
-    height: 36,
-    borderRadius: 11,
-    paddingHorizontal: 9,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-  },
-  unreadPulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: T.gold,
-  },
-  unreadChipText: {
-    color: T.white,
-    fontSize: 10,
-    fontFamily: BOLD,
-  },
-
-  // Tabs — same as Announcement screen
-  tabsRow: {
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    backgroundColor: T.white,
-    borderBottomWidth: 1,
-    borderBottomColor: T.border,
-  },
-  tab: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: T.green50,
-    borderWidth: 1,
-    borderColor: T.green100,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  tabOn: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 20,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  tabTxt: {
-    fontSize: 11,
-    color: T.muted,
-    fontFamily: MONO,
-  },
-  tabOnTxt: {
-    fontSize: 11,
-    color: T.white,
-    fontFamily: BOLD,
-  },
-  tabBadge: {
-    backgroundColor: "rgba(255,255,255,0.28)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginLeft: 5,
-  },
-  tabBadgeTxt: {
-    color: T.white,
-    fontSize: 9.5,
-    fontFamily: BOLD,
-  },
-  tabBadgeOff: {
-    backgroundColor: T.green100,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  tabBadgeOffTxt: {
-    color: T.green800,
-    fontSize: 9.5,
-    fontFamily: BOLD,
-  },
-
-  // Main list area
-  scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 90,
-  },
-  sectionLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 12,
-  },
-  sectionAccent: {
-    width: 4,
-    height: 14,
-    borderRadius: 2,
-  },
-  sectionLabelText: {
-    fontSize: 11,
-    color: T.textDark,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    fontFamily: BOLD,
-  },
-  listWrap: {
-    width: "100%",
-  },
-  highlightedCardWrap: {
-    borderRadius: 18,
-    backgroundColor: T.teal50,
-    borderWidth: 2,
-    borderColor: T.teal600,
-    marginBottom: 9,
-  },
-
-  // Notification card — modeled after AnnouncementCard
-  card: {
-    flexDirection: "row",
-    backgroundColor: T.white,
-    borderRadius: 17,
-    marginBottom: 11,
-    borderWidth: 1,
-    borderColor: T.border,
-    shadowColor: T.green800,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 7,
-    elevation: 3,
-    overflow: "hidden",
-  },
-  cardUnread: {
-    borderColor: "rgba(80,152,32,0.34)",
-    shadowOpacity: 0.1,
-  },
-  cardAccent: {
-    width: 4,
-  },
-  cardBody: {
-    flex: 1,
-    padding: 13,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
-  iconChip: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
-    flexShrink: 0,
-  },
-  cardHeaderText: {
-    flex: 1,
-    marginLeft: 10,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 5,
-    marginBottom: 4,
-  },
-  typeBadge: {
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderWidth: 1,
-  },
-  typeBadgeTxt: {
-    fontSize: 7.5,
-    letterSpacing: 0.45,
-    textTransform: "uppercase",
-    fontFamily: BOLD,
-  },
-  newBadge: {
-    backgroundColor: T.green50,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: T.green100,
-  },
-  newBadgeTxt: {
-    fontSize: 7.5,
-    color: T.green700,
-    fontFamily: BOLD,
-  },
-  timeAgo: {
-    fontSize: 9.5,
-    color: T.mutedLt,
-    fontFamily: MONO,
-  },
-  notifTitle: {
-    fontSize: 13,
-    color: T.ink,
-    lineHeight: 17,
-    fontFamily: BOLD,
-  },
-  notifBody: {
-    fontSize: 12,
-    color: T.muted,
-    lineHeight: 17,
-    marginTop: 9,
-    fontFamily: MONO,
-  },
-  tapHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 8,
-    gap: 2,
-  },
-  tapHintTxt: {
-    fontSize: 9.5,
-    color: T.mutedLt,
-    fontFamily: MONO,
-  },
-
-  // Expanded low-stock details
-  expandedWrap: {
-    marginTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: T.border,
-    paddingTop: 10,
-    gap: 6,
-  },
-  expandedEmpty: {
-    fontSize: 11,
-    color: T.mutedLt,
-    fontFamily: MONO,
-  },
-  branchGroup: {
-    marginBottom: 8,
-  },
-  branchHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 6,
-    paddingHorizontal: 2,
-  },
-  urgencyDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  branchHeaderTxt: {
-    fontSize: 10.5,
-    color: T.textDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.45,
-    fontFamily: BOLD,
-  },
-  branchCountChip: {
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    marginLeft: 2,
-  },
-  branchCountTxt: {
-    fontSize: 9.5,
-    fontFamily: BOLD,
-  },
-  lowStockRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 7,
-    paddingHorizontal: 9,
-    backgroundColor: T.orangeBg,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "rgba(229,154,34,0.22)",
-    marginBottom: 5,
-  },
-  lowStockName: {
-    fontSize: 11.5,
-    color: T.textDark,
-    fontFamily: BOLD,
-  },
-  lowStockBadge: {
-    alignItems: "flex-end",
-    marginLeft: 8,
-  },
-  lowStockStock: {
-    fontSize: 10.5,
-    color: T.orange,
-    fontFamily: BOLD,
   },
 
   // Loading / empty states
-  loadingWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: T.bg,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 12.5,
-    color: T.muted,
-    fontFamily: MONO,
-  },
-  emptyState: {
-    alignItems: "center",
-    paddingTop: 54,
-    paddingBottom: 36,
-    gap: 9,
-  },
-  emptyIconWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: 22,
-    backgroundColor: T.green50,
+  loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
+  loadingText: { marginTop: 12, fontSize: 12.5, color: T.gray, fontFamily: MONO },
+  emptyCard: {
+    backgroundColor: T.white,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: T.green100,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 2,
+    borderColor: T.border,
   },
-  emptyTitle: {
-    fontSize: 14,
-    color: T.textDark,
-    fontFamily: BOLD,
-  },
+  emptyState: { alignItems: "center", paddingVertical: 34, gap: 8 },
+  emptyTitle: { fontSize: 14, color: T.ink, marginTop: 4, fontFamily: BOLD },
   emptySubtitle: {
     fontSize: 11.5,
-    color: T.mutedLt,
+    color: T.gray,
     fontFamily: MONO,
     textAlign: "center",
     paddingHorizontal: 28,

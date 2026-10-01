@@ -1,21 +1,18 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, Image, StyleSheet, ScrollView,
   TouchableOpacity, ActivityIndicator, Alert, TextInput,
   KeyboardAvoidingView, Platform, StatusBar, Animated,
-  Easing, Keyboard, Modal,
+  Easing, Keyboard, Modal, Linking, Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, Pattern, Circle, Rect } from 'react-native-svg';
 
 import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Linking } from 'react-native';
 import {
   useFonts,
   PlusJakartaSans_400Regular,
@@ -23,83 +20,61 @@ import {
 } from "@expo-google-fonts/plus-jakarta-sans";
 import NotificationBell from './NotificationBell';
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
-const { width } = require('react-native').Dimensions.get('window');
 
-// ─── Fonts (aligned with Shop / Cart / Login / Splash) ────────────────────────
+// ─── Fonts ────────────────────────────────────────────────────────────────────
 const MONO = 'PlusJakartaSans_400Regular';
 const BOLD = 'PlusJakartaSans_700Bold';
 
-// ─── Brand palette (aligned with Shop / Cart — cream + green + gold) ─────────
-// blue/red are kept separate — they're semantic (GCash brand blue, error red),
-// not part of the iFranchise brand palette, so they stay fixed.
+// ─── Palette — same light, flat, green-tinted look as the Dashboard ──────────
+// blue/red stay fixed — they're semantic (GCash brand blue, error red).
 const T = {
-  green900: '#2c5c16', green800: '#2c5c16', green700: '#2c5c16',
-  green600: '#5aa628', green500: '#66b833', green400: '#7fc94f',
-  green200: '#bfe3a0', green100: '#dcefc9', green50:  '#f1f8e8',
-  teal800:  '#a9822c', teal700:  '#c0983a', teal600:  '#d4a63c',
-  teal200:  '#eedaab', teal100:  '#f6ecd2', teal50:   '#fbf3df',
-  yellow: '#d4a63c', yellowBg: '#fbf3df',
-  gold: '#d4a63c',   goldBg:   '#fbf3df',
-  blue: '#1565C0', blueBg: '#E3F2FD', blueMid: '#1976D2',
+  green900: '#1f4310', green800: '#2c5c16', green700: '#2c5c16',
+  green600: '#5aa628', green500: '#66b833',
+  green200: '#bfe3a0', green100: '#dcefc9', green50: '#f1f8e8',
+  action: '#4b8a26',
+  activeBg: '#EAF3DC', activeBorder: '#a9d07a',
+  teal600: '#d4a63c', teal50: '#fbf3df', yellow: '#d4a63c',
+  blue: '#1565C0', blueBg: '#E3F2FD',
   red: '#C62828', redBg: '#FFEBEE',
-  white:    '#FFFFFF',
-  bg:       '#FFFFFF', border:   'rgba(44,92,22,0.14)',
-  ink:      '#2c5c16', textDark: '#2c5c16',
-  muted:    'rgba(44,92,22,0.62)', mutedLt:  'rgba(44,92,22,0.38)',
+  white: '#FFFFFF',
+  page: '#F6F9F2',
+  chip: '#F3F6F0',
+  border: 'rgba(44,92,22,0.13)',
+  border2: 'rgba(44,92,22,0.22)',
+  ink: '#141c16',
+  muted: '#6b7768',
+  mutedLt: '#9aa596',
 };
 
 const fmtPeso = (n) =>
   '₱ ' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// ─── Wave layer ───────────────────────────────────────────────────────────────
-function WaveLayer() {
-  const a1 = useRef(new Animated.Value(0)).current;
-  const a2 = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.timing(a1, { toValue: 1, duration: 7000, easing: Easing.linear, useNativeDriver: true })).start();
-    Animated.loop(Animated.timing(a2, { toValue: 1, duration: 5200, easing: Easing.linear, useNativeDriver: true })).start();
-  }, []);
-  const tx1 = a1.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const tx2 = a2.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const W = width * 3, H = 60;
-  const mkW = (yB, amp) =>
-    `M0,${yB} ` +
-    Array.from({ length: 12 }, (_, i) => {
-      const x0 = (i / 12) * W, x1 = ((i + 0.5) / 12) * W, x2 = ((i + 1) / 12) * W;
-      return `C${x0 + W / 24},${yB - amp} ${x1 - W / 24},${yB + amp} ${x2},${yB}`;
-    }).join(' ') + ` L${W},${H} L0,${H} Z`;
+// ─── Small building blocks ────────────────────────────────────────────────────
+function IconChip({ name, color = T.ink, bg = T.chip, size = 34 }) {
   return (
-    <View style={{ overflow: 'hidden', height: H, position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="none">
-      <Animated.View style={{ position: 'absolute', transform: [{ translateX: tx1 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(24, 10)} fill="rgba(255,255,255,0.20)" /></Svg>
-      </Animated.View>
-      <Animated.View style={{ position: 'absolute', transform: [{ translateX: tx2 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(32, 7)} fill="rgba(255,255,255,0.12)" /></Svg>
-      </Animated.View>
+    <View
+      style={{
+        width: size, height: size, borderRadius: size * 0.3,
+        backgroundColor: bg, borderWidth: 1, borderColor: `${color}30`,
+        alignItems: 'center', justifyContent: 'center',
+      }}
+    >
+      <Ionicons name={name} size={size * 0.5} color={color} />
     </View>
   );
 }
 
-// ─── Pollen dots ──────────────────────────────────────────────────────────────
-function Pollen({ x, delay, dur }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.sequence([
-      Animated.delay(delay),
-      Animated.timing(a, { toValue: 1, duration: dur, easing: Easing.linear, useNativeDriver: true }),
-      Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-    ])).start();
-  }, []);
-  const ty = a.interpolate({ inputRange: [0, 1], outputRange: [0, -80] });
-  const op = a.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 0.5, 0.2, 0] });
-  const sc = a.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1, 0.2] });
+// Green bar + icon + title — same card heading as the Dashboard
+function SectionHead({ icon, title, sub }) {
   return (
-    <Animated.View style={{
-      position: 'absolute', left: x, bottom: 16,
-      width: 5, height: 5, borderRadius: 2.5,
-      backgroundColor: 'rgba(255,255,255,0.6)',
-      transform: [{ translateY: ty }, { scale: sc }], opacity: op,
-    }} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+      <View style={s.headBar} />
+      {icon ? <Ionicons name={icon} size={17} color={T.action} style={{ marginRight: 7 }} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={s.headTitle}>{title}</Text>
+        {sub ? <Text style={s.headSub}>{sub}</Text> : null}
+      </View>
+    </View>
   );
 }
 
@@ -114,33 +89,33 @@ function GCashPaymentModal({ visible, totalAmt, onConfirm, onCancel }) {
   const [gcashRef, setGcashRef] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [countdown, setCountdown] = useState(180);
-  const pollRef  = useRef(null);
+  const pollRef = useRef(null);
   const timerRef = useRef(null);
   const spinAnim = useRef(new Animated.Value(0)).current;
 
   const [checkoutUrl, setCheckoutUrl] = useState('');
-const [qrSaved, setQrSaved] = useState(false);
+  const [qrSaved, setQrSaved] = useState(false);
 
-const handleSaveQR = async () => {
-  try {
-    const { status } = await MediaLibrary.requestPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Needed', 'Allow photo access to save the QR code.');
-      return;
+  const handleSaveQR = async () => {
+    try {
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Needed', 'Allow photo access to save the QR code.');
+        return;
+      }
+      const fileUri = FileSystem.cacheDirectory + 'gcash-qr.png';
+      await FileSystem.downloadAsync(qrUrl, fileUri);
+      await MediaLibrary.saveToLibraryAsync(fileUri);
+      setQrSaved(true);
+      Alert.alert('Saved!', 'QR code saved to your Photos.');
+    } catch {
+      Alert.alert('Error', 'Could not save QR code.');
     }
-    const fileUri = FileSystem.cacheDirectory + 'gcash-qr.png';
-    await FileSystem.downloadAsync(qrUrl, fileUri);
-    await MediaLibrary.saveToLibraryAsync(fileUri);
-    setQrSaved(true);
-    Alert.alert('Saved!', 'QR code saved to your Photos.');
-  } catch {
-    Alert.alert('Error', 'Could not save QR code.');
-  }
-};
+  };
 
-const handleOpenGCash = () => {
-  if (checkoutUrl) Linking.openURL(checkoutUrl);
-};
+  const handleOpenGCash = () => {
+    if (checkoutUrl) Linking.openURL(checkoutUrl);
+  };
 
   // Spinner loop
   useEffect(() => {
@@ -169,8 +144,8 @@ const handleOpenGCash = () => {
 
   const createLink = async () => {
     try {
-      const res  = await fetch(`${API_BASE_URL}/paymongo/create-gcash`, {
-        method:  'POST',
+      const res = await fetch(`${API_BASE_URL}/paymongo/create-gcash`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amount: totalAmt, description: 'iFranchise Supply Order', orderId: Date.now() }),
       });
@@ -193,7 +168,7 @@ const handleOpenGCash = () => {
   const startPolling = (id) => {
     pollRef.current = setInterval(async () => {
       try {
-        const res  = await fetch(`${API_BASE_URL}/paymongo/link-status/${id}`);
+        const res = await fetch(`${API_BASE_URL}/paymongo/link-status/${id}`);
         const data = await res.json();
         if (data.status === 'paid') {
           clearInterval(pollRef.current);
@@ -221,7 +196,7 @@ const handleOpenGCash = () => {
     }, 1000);
   };
 
-  const fmtCountdown = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const fmtCountdown = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
   const handleRetry = () => {
     clearInterval(pollRef.current);
@@ -233,27 +208,27 @@ const handleOpenGCash = () => {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
       <View style={gS.overlay}>
         <View style={gS.sheet}>
           {/* Header — GCash brand blue stays fixed regardless of app theme */}
-          <LinearGradient colors={['#1565C0', '#0D47A1']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={gS.header}>
+          <View style={gS.header}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={gS.gLogo}><Text style={{ fontFamily: BOLD, fontSize: 16, color: '#1565C0' }}>G</Text></View>
               <View>
                 <Text style={{ fontFamily: BOLD, fontSize: 15, color: T.white }}>GCash via PayMongo</Text>
                 <Text style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 1, fontFamily: MONO }}>
                   {step === 'loading' && 'Creating payment link…'}
-                  {step === 'ready'   && `Waiting for payment · ${fmtCountdown(countdown)}`}
-                  {step === 'paid'    && 'Payment confirmed ✓'}
-                  {step === 'error'   && 'Payment failed'}
+                  {step === 'ready' && `Waiting for payment · ${fmtCountdown(countdown)}`}
+                  {step === 'paid' && 'Payment confirmed ✓'}
+                  {step === 'error' && 'Payment failed'}
                 </Text>
               </View>
             </View>
             <TouchableOpacity onPress={onCancel} style={gS.closeBtn}>
               <Ionicons name="close" size={16} color={T.white} />
             </TouchableOpacity>
-          </LinearGradient>
+          </View>
 
           {/* Amount bar */}
           <View style={gS.amtBar}>
@@ -276,72 +251,60 @@ const handleOpenGCash = () => {
 
             {/* READY — QR */}
             {step === 'ready' && !!qrUrl && (
-  <>
-    <Text style={gS.instructTxt}>
-      Scan QR below, save it, or tap "Open in GCash"
-    </Text>
+              <>
+                <Text style={gS.instructTxt}>
+                  Scan QR below, save it, or tap "Open in GCash"
+                </Text>
 
-    {/* QR Image */}
-    <View style={gS.qrWrapper}>
-      <Image
-        source={{ uri: qrUrl }}
-        style={gS.qrImg}
-        resizeMode="contain"
-      />
-    </View>
+                <View style={gS.qrWrapper}>
+                  <Image source={{ uri: qrUrl }} style={gS.qrImg} resizeMode="contain" />
+                </View>
 
-    {refNo ? (
-      <Text style={gS.refTxt}>
-        Ref # <Text style={{ color: T.ink, fontFamily: MONO }}>{refNo}</Text>
-      </Text>
-    ) : null}
+                {refNo ? (
+                  <Text style={gS.refTxt}>
+                    Ref # <Text style={{ color: T.ink, fontFamily: MONO }}>{refNo}</Text>
+                  </Text>
+                ) : null}
 
-    {/* Countdown */}
-    <View style={[gS.countdownChip, countdown < 30 && { backgroundColor: T.redBg, borderColor: '#FFCDD2' }]}>
-      <Ionicons name="time-outline" size={13} color={countdown < 30 ? T.red : T.blue} />
-      <Text style={[gS.countdownTxt, countdown < 30 && { color: T.red }]}>
-        Expires in {fmtCountdown(countdown)}
-      </Text>
-    </View>
+                <View style={[gS.countdownChip, countdown < 30 && { backgroundColor: T.redBg, borderColor: '#FFCDD2' }]}>
+                  <Ionicons name="time-outline" size={13} color={countdown < 30 ? T.red : T.blue} />
+                  <Text style={[gS.countdownTxt, countdown < 30 && { color: T.red }]}>
+                    Expires in {fmtCountdown(countdown)}
+                  </Text>
+                </View>
 
-    {/* Action buttons row */}
-    <View style={gS.actionRow}>
+                <View style={gS.actionRow}>
+                  <TouchableOpacity onPress={handleOpenGCash} style={gS.gcashBtn} activeOpacity={0.85}>
+                    <View style={gS.gLogoBig}>
+                      <Text style={{ fontFamily: BOLD, fontSize: 15, color: '#1565C0' }}>G</Text>
+                    </View>
+                    <Text style={gS.gcashBtnTxt}>Open in GCash</Text>
+                  </TouchableOpacity>
 
-      {/* Open in GCash */}
-      <TouchableOpacity onPress={handleOpenGCash} style={gS.gcashBtn} activeOpacity={0.85}>
-        <View style={gS.gLogoBig}>
-          <Text style={{ fontFamily: BOLD, fontSize: 15, color: '#1565C0' }}>G</Text>
-        </View>
-        <Text style={gS.gcashBtnTxt}>Open in GCash</Text>
-      </TouchableOpacity>
+                  <TouchableOpacity onPress={handleSaveQR} style={gS.saveBtn} activeOpacity={0.85}>
+                    <Ionicons
+                      name={qrSaved ? 'checkmark-circle' : 'download-outline'}
+                      size={16}
+                      color={qrSaved ? T.green600 : T.muted}
+                    />
+                    <Text style={[gS.saveBtnTxt, qrSaved && { color: T.green600 }]}>
+                      {qrSaved ? 'QR Saved!' : 'Save QR'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-      {/* Save QR */}
-      <TouchableOpacity onPress={handleSaveQR} style={gS.saveBtn} activeOpacity={0.85}>
-        <Ionicons
-          name={qrSaved ? 'checkmark-circle' : 'download-outline'}
-          size={16}
-          color={qrSaved ? T.green600 : T.muted}
-        />
-        <Text style={[gS.saveBtnTxt, qrSaved && { color: T.green600 }]}>
-          {qrSaved ? 'QR Saved!' : 'Save QR'}
-        </Text>
-      </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center', marginTop: 10 }}>
+                  <Animated.View style={{ transform: [{ rotate: spinRotate }] }}>
+                    <Ionicons name="reload-circle-outline" size={14} color={T.blue} />
+                  </Animated.View>
+                  <Text style={{ fontSize: 12, color: T.muted, fontFamily: MONO }}>Waiting for payment confirmation…</Text>
+                </View>
 
-    </View>
-
-    {/* Polling indicator */}
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center', marginTop: 10 }}>
-      <Animated.View style={{ transform: [{ rotate: spinRotate }] }}>
-        <Ionicons name="reload-circle-outline" size={14} color={T.blue} />
-      </Animated.View>
-      <Text style={{ fontSize: 12, color: T.muted, fontFamily: MONO }}>Waiting for payment confirmation…</Text>
-    </View>
-
-    <TouchableOpacity onPress={onCancel} style={gS.cancelBtn}>
-      <Text style={gS.cancelBtnTxt}>Cancel payment</Text>
-    </TouchableOpacity>
-  </>
-)}
+                <TouchableOpacity onPress={onCancel} style={gS.cancelBtn}>
+                  <Text style={gS.cancelBtnTxt}>Cancel payment</Text>
+                </TouchableOpacity>
+              </>
+            )}
 
             {/* PAID */}
             {step === 'paid' && (
@@ -387,43 +350,43 @@ const handleOpenGCash = () => {
 }
 
 const gS = StyleSheet.create({
-  overlay:       { flex: 1, backgroundColor: 'rgba(15,54,34,0.55)', justifyContent: 'flex-end' },
-  sheet:         { backgroundColor: T.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden', paddingBottom: Platform.OS === 'ios' ? 34 : 24 },
-  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18 },
-  gLogo:         { width: 32, height: 32, borderRadius: 8, backgroundColor: T.white, alignItems: 'center', justifyContent: 'center' },
-  closeBtn:      { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  amtBar:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, backgroundColor: T.blueBg, borderBottomWidth: 1, borderBottomColor: '#BFDBFE' },
-  amtLabel:      { fontSize: 11, color: T.blue, textTransform: 'uppercase', letterSpacing: 0.7, fontFamily: BOLD },
-  amtValue:      { fontSize: 22, color: '#0D47A1', fontFamily: BOLD },
-  body:          { padding: 24, minHeight: 280, justifyContent: 'center' },
-  centerBox:     { alignItems: 'center' },
-  statusTxt:     { fontSize: 14, color: T.muted, marginTop: 8, fontFamily: BOLD },
-  instructTxt:   { fontSize: 13, color: T.muted, textAlign: 'center', marginBottom: 16, fontFamily: MONO },
-  qrWrapper:     { width: 220, height: 220, borderRadius: 16, borderWidth: 3, borderColor: T.blue, overflow: 'hidden', alignSelf: 'center', marginBottom: 14 },
-  qrImg:         { width: '100%', height: '100%' },
-  refTxt:        { fontSize: 11, color: T.muted, textAlign: 'center', marginBottom: 10, fontFamily: MONO },
+  overlay: { flex: 1, backgroundColor: 'rgba(15,30,10,0.5)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: T.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', paddingBottom: Platform.OS === 'ios' ? 34 : 24 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 18, backgroundColor: '#1565C0' },
+  gLogo: { width: 32, height: 32, borderRadius: 9, backgroundColor: T.white, alignItems: 'center', justifyContent: 'center' },
+  closeBtn: { width: 30, height: 30, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  amtBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, backgroundColor: T.blueBg, borderBottomWidth: 1, borderBottomColor: '#BFDBFE' },
+  amtLabel: { fontSize: 11, color: T.blue, textTransform: 'uppercase', letterSpacing: 0.7, fontFamily: BOLD },
+  amtValue: { fontSize: 22, color: '#0D47A1', fontFamily: BOLD },
+  body: { padding: 24, minHeight: 280, justifyContent: 'center' },
+  centerBox: { alignItems: 'center' },
+  statusTxt: { fontSize: 14, color: T.muted, marginTop: 8, fontFamily: BOLD },
+  instructTxt: { fontSize: 13, color: T.muted, textAlign: 'center', marginBottom: 16, fontFamily: MONO },
+  qrWrapper: { width: 220, height: 220, borderRadius: 16, borderWidth: 3, borderColor: T.blue, overflow: 'hidden', alignSelf: 'center', marginBottom: 14 },
+  qrImg: { width: '100%', height: '100%' },
+  refTxt: { fontSize: 11, color: T.muted, textAlign: 'center', marginBottom: 10, fontFamily: MONO },
   countdownChip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', backgroundColor: T.blueBg, borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 4 },
-  countdownTxt:  { fontSize: 12, color: T.blue, fontFamily: BOLD },
-  cancelBtn:     { marginTop: 14, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 10, borderWidth: 1, borderColor: T.border, backgroundColor: T.green50, alignSelf: 'stretch' },
-  cancelBtnTxt:  { fontSize: 13, color: T.muted, textAlign: 'center', fontFamily: BOLD },
-  successCircle: { width: 68, height: 68, borderRadius: 34, backgroundColor: T.green600, alignItems: 'center', justifyContent: 'center', marginBottom: 16, shadowColor: T.green600, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 6 },
-  successTitle:  { fontSize: 18, color: T.ink, marginBottom: 6, fontFamily: BOLD },
-  successAmt:    { fontSize: 14, color: T.muted, marginBottom: 10, fontFamily: MONO },
-  refChip:       { backgroundColor: T.green50, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: T.green100 },
-  refChipTxt:    { fontSize: 12, color: T.green800, fontFamily: BOLD },
-  errorCircle:   { width: 56, height: 56, borderRadius: 28, backgroundColor: T.redBg, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  errorTitle:    { fontSize: 15, color: T.ink, marginBottom: 6, fontFamily: BOLD },
-  errorMsg:      { fontSize: 13, color: T.muted, textAlign: 'center', lineHeight: 20, fontFamily: MONO },
-  cancelBtn2:    { flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: T.border, backgroundColor: T.green50 },
+  countdownTxt: { fontSize: 12, color: T.blue, fontFamily: BOLD },
+  cancelBtn: { marginTop: 14, paddingVertical: 12, paddingHorizontal: 24, borderRadius: 12, borderWidth: 1, borderColor: T.border2, backgroundColor: T.white, alignSelf: 'stretch' },
+  cancelBtnTxt: { fontSize: 13, color: T.muted, textAlign: 'center', fontFamily: BOLD },
+  successCircle: { width: 68, height: 68, borderRadius: 34, backgroundColor: T.green600, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  successTitle: { fontSize: 18, color: T.ink, marginBottom: 6, fontFamily: BOLD },
+  successAmt: { fontSize: 14, color: T.muted, marginBottom: 10, fontFamily: MONO },
+  refChip: { backgroundColor: T.green50, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: T.green100 },
+  refChipTxt: { fontSize: 12, color: T.green800, fontFamily: BOLD },
+  errorCircle: { width: 56, height: 56, borderRadius: 28, backgroundColor: T.redBg, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  errorTitle: { fontSize: 15, color: T.ink, marginBottom: 6, fontFamily: BOLD },
+  errorMsg: { fontSize: 13, color: T.muted, textAlign: 'center', lineHeight: 20, fontFamily: MONO },
+  cancelBtn2: { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: T.border2, backgroundColor: T.white },
   cancelBtn2Txt: { fontSize: 13, color: T.muted, textAlign: 'center', fontFamily: BOLD },
-  retryBtn:      { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: T.blue },
-  retryBtnTxt:   { fontSize: 13, color: T.white, textAlign: 'center', fontFamily: BOLD },
-  actionRow:   { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 4 },
-gcashBtn:    { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#1565C0', paddingVertical: 13, borderRadius: 14 },
-gcashBtnTxt: { fontSize: 13, color: T.white, fontFamily: BOLD },
-gLogoBig:    { width: 24, height: 24, borderRadius: 6, backgroundColor: T.white, alignItems: 'center', justifyContent: 'center' },
-saveBtn:     { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.green50, paddingVertical: 13, borderRadius: 14, borderWidth: 1, borderColor: T.border },
-saveBtnTxt:  { fontSize: 13, color: T.muted, fontFamily: BOLD },
+  retryBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: T.blue },
+  retryBtnTxt: { fontSize: 13, color: T.white, textAlign: 'center', fontFamily: BOLD },
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 4 },
+  gcashBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#1565C0', paddingVertical: 13, borderRadius: 13 },
+  gcashBtnTxt: { fontSize: 13, color: T.white, fontFamily: BOLD },
+  gLogoBig: { width: 24, height: 24, borderRadius: 7, backgroundColor: T.white, alignItems: 'center', justifyContent: 'center' },
+  saveBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.chip, paddingVertical: 13, borderRadius: 13, borderWidth: 1, borderColor: T.border2 },
+  saveBtnTxt: { fontSize: 13, color: T.muted, fontFamily: BOLD },
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -434,30 +397,28 @@ function EReceiptModal({ visible, receipt, onClose, onGoToOrders }) {
   const isGCash = receipt.paymentMethod === 'gcash';
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={rS.overlay}>
         <View style={rS.sheet}>
-          {/* Accent bar */}
-          <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 4 }} />
+          <View style={rS.grabber} />
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 24, paddingBottom: 8 }}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 22, paddingBottom: 8 }}>
 
             {/* Logo area */}
             <View style={rS.logoRow}>
               <View style={rS.logoCircle}>
                 <Text style={rS.logoTxt}>iF</Text>
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={rS.brandName}>iFranchise</Text>
                 <Text style={rS.brandSub}>Supply Store</Text>
               </View>
               <View style={rS.successBadge}>
                 <Ionicons name="checkmark-circle" size={14} color={T.green600} />
-                <Text style={rS.successBadgeTxt}>Order successfully placed</Text>
+                <Text style={rS.successBadgeTxt}>Order placed</Text>
               </View>
             </View>
 
-            {/* Divider */}
             <View style={rS.dottedDiv} />
 
             {/* Order info */}
@@ -485,7 +446,7 @@ function EReceiptModal({ visible, receipt, onClose, onGoToOrders }) {
             <View style={rS.dottedDiv} />
 
             {/* Items */}
-            <Text style={rS.sectionHd}>Items Ordered</Text>
+            <Text style={rS.sectionHd}>Items ordered</Text>
             {(receipt.items || []).map((item, i) => (
               <View key={i} style={rS.itemRow}>
                 <Text style={rS.itemName} numberOfLines={1}>{item.name}</Text>
@@ -529,12 +490,10 @@ function EReceiptModal({ visible, receipt, onClose, onGoToOrders }) {
           </ScrollView>
 
           {/* Action buttons */}
-          <View style={{ paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 34 : 20, paddingTop: 12, gap: 10 }}>
-            <TouchableOpacity onPress={onGoToOrders} activeOpacity={0.85}>
-              <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={rS.primaryBtn}>
-                <Ionicons name="receipt-outline" size={18} color={T.white} style={{ marginRight: 8 }} />
-                <Text style={rS.primaryBtnTxt}>View My Orders</Text>
-              </LinearGradient>
+          <View style={{ paddingHorizontal: 22, paddingBottom: Platform.OS === 'ios' ? 34 : 20, paddingTop: 12, gap: 10 }}>
+            <TouchableOpacity onPress={onGoToOrders} activeOpacity={0.85} style={rS.primaryBtn}>
+              <Ionicons name="receipt-outline" size={18} color={T.white} style={{ marginRight: 8 }} />
+              <Text style={rS.primaryBtnTxt}>View My Orders</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={onClose} style={rS.secondaryBtn} activeOpacity={0.8}>
               <Text style={rS.secondaryBtnTxt}>Continue Shopping</Text>
@@ -547,34 +506,35 @@ function EReceiptModal({ visible, receipt, onClose, onGoToOrders }) {
 }
 
 const rS = StyleSheet.create({
-  overlay:       { flex: 1, backgroundColor: 'rgba(15,54,34,0.55)', justifyContent: 'flex-end' },
-  sheet:         { backgroundColor: T.white, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden', maxHeight: '92%' },
-  logoRow:       { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  logoCircle:    { width: 44, height: 44, borderRadius: 13, backgroundColor: T.green800, alignItems: 'center', justifyContent: 'center' },
-  logoTxt:       { fontSize: 16, color: T.white, fontFamily: BOLD },
-  brandName:     { fontSize: 16, color: T.ink, flex: 1, fontFamily: BOLD },
-  brandSub:      { fontSize: 11, color: T.muted, marginTop: 1, fontFamily: MONO },
-  successBadge:  { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: T.green50, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: T.green100 },
+  overlay: { flex: 1, backgroundColor: 'rgba(15,30,10,0.5)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: T.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', maxHeight: '92%' },
+  grabber: { alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: T.border2, marginTop: 10 },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6, marginTop: 6 },
+  logoCircle: { width: 44, height: 44, borderRadius: 13, backgroundColor: '#12200c', alignItems: 'center', justifyContent: 'center' },
+  logoTxt: { fontSize: 16, color: '#d7f08a', fontFamily: BOLD },
+  brandName: { fontSize: 16, color: T.ink, fontFamily: BOLD },
+  brandSub: { fontSize: 11, color: T.muted, marginTop: 1, fontFamily: MONO },
+  successBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: T.green50, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: T.green100 },
   successBadgeTxt: { fontSize: 11, color: T.green600, fontFamily: BOLD },
-  dottedDiv:     { borderBottomWidth: 1, borderStyle: 'dashed', borderColor: T.border, marginVertical: 16 },
-  infoRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
-  infoLabel:     { fontSize: 12, color: T.muted, fontFamily: MONO },
-  infoVal:       { fontSize: 12, color: T.ink, fontFamily: BOLD },
-  sectionHd:     { fontSize: 10, color: T.muted, textTransform: 'uppercase', letterSpacing: 0.9, marginBottom: 10, fontFamily: BOLD },
-  itemRow:       { flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 6 },
-  itemName:      { flex: 1, fontSize: 13, color: T.ink, fontFamily: BOLD },
-  itemQty:       { fontSize: 12, color: T.muted, width: 28, textAlign: 'center', fontFamily: MONO },
-  itemPrice:     { fontSize: 13, color: T.green800, width: 80, textAlign: 'right', fontFamily: BOLD },
-  totalLabel:    { fontSize: 15, color: T.ink, fontFamily: BOLD },
-  totalValue:    { fontSize: 20, color: T.green800, fontFamily: BOLD },
-  payBadge:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20 },
+  dottedDiv: { borderBottomWidth: 1, borderStyle: 'dashed', borderColor: T.border2, marginVertical: 16 },
+  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+  infoLabel: { fontSize: 12, color: T.muted, fontFamily: MONO },
+  infoVal: { fontSize: 12, color: T.ink, fontFamily: BOLD },
+  sectionHd: { fontSize: 12, color: T.ink, marginBottom: 10, fontFamily: BOLD },
+  itemRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 6 },
+  itemName: { flex: 1, fontSize: 13, color: T.ink, fontFamily: BOLD },
+  itemQty: { fontSize: 12, color: T.muted, width: 28, textAlign: 'center', fontFamily: MONO },
+  itemPrice: { fontSize: 13, color: T.ink, width: 84, textAlign: 'right', fontFamily: BOLD },
+  totalLabel: { fontSize: 15, color: T.ink, fontFamily: BOLD },
+  totalValue: { fontSize: 20, color: T.ink, letterSpacing: -.4, fontFamily: BOLD },
+  payBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10 },
   payBadgeGcash: { backgroundColor: T.blueBg, borderWidth: 1, borderColor: '#BFDBFE' },
-  payBadgeCash:  { backgroundColor: T.green50, borderWidth: 1, borderColor: T.green100 },
-  payBadgeTxt:   { fontSize: 12, fontFamily: BOLD },
-  footer:        { fontSize: 12, color: T.muted, textAlign: 'center', lineHeight: 20, fontFamily: MONO },
-  primaryBtn:    { paddingVertical: 18, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  primaryBtnTxt: { color: T.white, fontSize: 15, fontFamily: BOLD },
-  secondaryBtn:  { paddingVertical: 14, borderRadius: 16, borderWidth: 1, borderColor: T.border, backgroundColor: T.green50, alignItems: 'center' },
+  payBadgeCash: { backgroundColor: T.green50, borderWidth: 1, borderColor: T.green100 },
+  payBadgeTxt: { fontSize: 12, fontFamily: BOLD },
+  footer: { fontSize: 12, color: T.muted, textAlign: 'center', lineHeight: 20, fontFamily: MONO },
+  primaryBtn: { paddingVertical: 15, borderRadius: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: T.action },
+  primaryBtnTxt: { color: T.white, fontSize: 14, fontFamily: BOLD },
+  secondaryBtn: { paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderColor: T.border2, backgroundColor: T.white, alignItems: 'center' },
   secondaryBtnTxt: { fontSize: 13, color: T.muted, fontFamily: BOLD },
 });
 
@@ -582,9 +542,9 @@ const rS = StyleSheet.create({
 // MAIN SCREEN
 // ─────────────────────────────────────────────────────────────────────────────
 export default function CheckoutScreen({ navigation, route }) {
-  const [address, setAddress]             = useState('');
-  const [loading, setLoading]             = useState(false);
-  const [user, setUser]                   = useState(null);
+  const [address, setAddress] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState(null);
   const [selectedPayment, setSelectedPayment] = useState('gcash');
 
   const [fontsLoaded] = useFonts({
@@ -593,11 +553,11 @@ export default function CheckoutScreen({ navigation, route }) {
   });
 
   // GCash modal
-  const [showGCash, setShowGCash]         = useState(false);
+  const [showGCash, setShowGCash] = useState(false);
 
   // E-receipt modal
-  const [showReceipt, setShowReceipt]     = useState(false);
-  const [receipt, setReceipt]             = useState(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [receipt, setReceipt] = useState(null);
 
   // Pending order data (built before payment, submitted after)
   const pendingOrderRef = useRef(null);
@@ -605,28 +565,22 @@ export default function CheckoutScreen({ navigation, route }) {
   const total = route?.params?.total ?? 0;
   const items = route?.params?.items ?? [];
 
-  const [showFullMap, setShowFullMap]     = useState(false);
+  const [showFullMap, setShowFullMap] = useState(false);
   const scrollRef = useRef(null);
 
   const [region, setRegion] = useState({
     latitude: 14.5995, longitude: 120.9842,
     latitudeDelta: 0.01, longitudeDelta: 0.01,
   });
-  const [pinCoords, setPinCoords]         = useState(null);
-  const [locLoading, setLocLoading]       = useState(false);
+  const [pinCoords, setPinCoords] = useState(null);
+  const [locLoading, setLocLoading] = useState(false);
 
-  // Smooth entrance for header — matches Shop / Cart stagger
-  const headerAnim = useRef(new Animated.Value(0)).current;
+  // Smooth entrance for content
   const bodyAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.stagger(90, [
-      Animated.timing(headerAnim, {
-        toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-      Animated.timing(bodyAnim, {
-        toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-    ]).start();
+    Animated.timing(bodyAnim, {
+      toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    }).start();
   }, []);
 
   useEffect(() => {
@@ -692,20 +646,20 @@ export default function CheckoutScreen({ navigation, route }) {
     if (!address.trim()) { Alert.alert('Missing Address', 'Please enter your delivery address.'); return; }
     // Store order payload so we can submit it after payment
     pendingOrderRef.current = {
-      user_id:        user?.id ?? null,
-      user_name:      user?.name ?? null,
-      phone:          user?.phone ?? null,
-      brand:          user?.brand ?? null,
-      branch:         user?.branch ?? null,
-      address:        address.trim(),
-      latitude:       pinCoords?.latitude  ?? null,
-      longitude:      pinCoords?.longitude ?? null,
-      total_amount:   total,
+      user_id: user?.id ?? null,
+      user_name: user?.name ?? null,
+      phone: user?.phone ?? null,
+      brand: user?.brand ?? null,
+      branch: user?.branch ?? null,
+      address: address.trim(),
+      latitude: pinCoords?.latitude ?? null,
+      longitude: pinCoords?.longitude ?? null,
+      total_amount: total,
       payment_method: selectedPayment,
       items: items.map(i => ({
         shop_item_id: i.id,
-        quantity:     i.quantity,
-        price:        Number(i.price),
+        quantity: i.quantity,
+        price: Number(i.price),
       })),
     };
 
@@ -757,18 +711,18 @@ export default function CheckoutScreen({ navigation, route }) {
 
       // Build receipt object
       const receiptData = {
-        orderId:       data.order?.id ?? '—',
-        date:          new Date().toLocaleString('en-PH', {
-                         month: 'short', day: 'numeric', year: 'numeric',
-                         hour: '2-digit', minute: '2-digit',
-                       }),
-        customerName:  user?.name ?? '—',
-        branch:        user?.branch ?? '—',
-        address:       address.trim(),
+        orderId: data.order?.id ?? '—',
+        date: new Date().toLocaleString('en-PH', {
+          month: 'short', day: 'numeric', year: 'numeric',
+          hour: '2-digit', minute: '2-digit',
+        }),
+        customerName: user?.name ?? '—',
+        branch: user?.branch ?? '—',
+        address: address.trim(),
         items,
         total,
         paymentMethod: selectedPayment,
-        gcashRef:      gcashRef || null,
+        gcashRef: gcashRef || null,
       };
 
       setReceipt(receiptData);
@@ -827,7 +781,7 @@ export default function CheckoutScreen({ navigation, route }) {
       </div>`;
 
     await fetch(`${API_BASE_URL}/send-receipt-email`, {
-      method:  'POST',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ to: email, subject: `Your iFranchise Order #${receiptData.orderId} Receipt`, html }),
     });
@@ -846,7 +800,21 @@ export default function CheckoutScreen({ navigation, route }) {
 
   if (!fontsLoaded) return null;
 
-  const headerTopPad = Platform.OS === 'ios' ? 54 : (StatusBar.currentHeight || 24) + 14;
+  const topPad = Platform.OS === 'ios' ? 54 : (StatusBar.currentHeight || 24) + 12;
+  const userInitial = ((user?.name || 'F')[0] || 'F').toUpperCase();
+
+  // Shared: reverse-geocode a pin into the address field
+  const applyGeocode = (coords) => {
+    Location.reverseGeocodeAsync(coords).then(geo => {
+      if (geo.length > 0) {
+        const g = geo[0];
+        const parts = [g.streetNumber, g.street, g.district, g.city, g.region].filter(Boolean);
+        const newAddress = parts.join(', ');
+        setAddress(newAddress);
+        saveAddressToServer(newAddress);
+      }
+    });
+  };
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
@@ -867,15 +835,15 @@ export default function CheckoutScreen({ navigation, route }) {
         onGoToOrders={handleGoToOrders}
       />
 
-      {/* ── FULLSCREEN MAP MODAL ── */}
+      {/* ── FULLSCREEN MAP ── */}
       {showFullMap && (
         <View style={s.fullMapOverlay}>
-          <StatusBar barStyle="light-content" backgroundColor="#000" />
+          <StatusBar barStyle="dark-content" backgroundColor={T.white} />
           <View style={s.fullMapHeader}>
-            <TouchableOpacity onPress={() => setShowFullMap(false)} style={s.fullMapBack}>
-              <Ionicons name="arrow-back" size={18} color={T.white} />
+            <TouchableOpacity onPress={() => setShowFullMap(false)} style={s.sqBtn}>
+              <Ionicons name="chevron-back" size={18} color={T.ink} />
             </TouchableOpacity>
-            <Text style={s.fullMapTitle}>Pin Your Location</Text>
+            <Text style={s.fullMapTitle}>Pin your location</Text>
             <TouchableOpacity onPress={() => setShowFullMap(false)} style={s.fullMapDone}>
               <Text style={s.fullMapDoneTxt}>Done</Text>
             </TouchableOpacity>
@@ -888,86 +856,65 @@ export default function CheckoutScreen({ navigation, route }) {
               const coords = e.nativeEvent.coordinate;
               setPinCoords(coords);
               setRegion(prev => ({ ...prev, ...coords }));
-              Location.reverseGeocodeAsync(coords).then(geo => {
-                if (geo.length > 0) {
-                  const g = geo[0];
-                  const parts = [g.streetNumber, g.street, g.district, g.city, g.region].filter(Boolean);
-                  const newAddress = parts.join(', ');
-                  setAddress(newAddress);
-                  saveAddressToServer(newAddress);
-                }
-              });
+              applyGeocode(coords);
             }}
           >
             {pinCoords && (
-              <Marker coordinate={pinCoords} draggable
+              <Marker
+                coordinate={pinCoords}
+                draggable
                 onDragEnd={(e) => {
                   const coords = e.nativeEvent.coordinate;
                   setPinCoords(coords);
-                  Location.reverseGeocodeAsync(coords).then(geo => {
-                    if (geo.length > 0) {
-                      const g = geo[0];
-                      const parts = [g.streetNumber, g.street, g.district, g.city, g.region].filter(Boolean);
-                      const newAddress = parts.join(', ');
-                      setAddress(newAddress);
-                      saveAddressToServer(newAddress);
-                    }
-                  });
+                  applyGeocode(coords);
                 }}
                 pinColor={T.green800}
               />
             )}
           </MapView>
           <View style={s.fullMapBottom}>
-            <Ionicons name="location" size={16} color={T.teal600} />
+            <IconChip name="location" size={34} color={T.action} bg={T.green50} />
             <Text style={s.fullMapAddress} numberOfLines={2}>
               {address || 'Tap the map to pin your delivery location'}
             </Text>
           </View>
           <TouchableOpacity onPress={handleGetLocation} disabled={locLoading} style={s.fullMapLocBtn}>
-            {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={16} color={T.white} />}
+            {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={18} color={T.white} />}
           </TouchableOpacity>
         </View>
       )}
 
       <View style={s.root}>
-        <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+        <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
-        {/* HEADER */}
-        <Animated.View
-          style={{
-            opacity: headerAnim,
-            transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
-          }}
-        >
-          <LinearGradient
-            colors={['#2c5c16', '#3b791e', '#509820']}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-            style={[s.header, { paddingTop: headerTopPad }]}
-          >
-            <WaveLayer />
-            {[28, 75, 130, 188, 248, 305].map((x, i) => (
-              <Pollen key={i} x={x} delay={i * 440} dur={2400 + i * 320} />
-            ))}
-            <View style={s.headerTop}>
-              <TouchableOpacity style={s.backBtn} onPress={() => navigation.goBack()}>
-                <Ionicons name="arrow-back" size={17} color={T.white} />
-              </TouchableOpacity>
-              <View>
-                <Text style={s.eyebrow}>IFRANCHISE</Text>
-                <Text style={s.headerTitle}>Check Out</Text>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-  <View style={s.countChip}>
-    <Text style={s.countTxt}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
-  </View>
-  <NotificationBell />
-</View>
-            </View>
-          </LinearGradient>
-        </Animated.View>
+        {/* Faint dot grid behind everything, same as the Dashboard */}
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <Pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+              <Circle cx="1.5" cy="1.5" r="1" fill="rgba(44,92,22,0.07)" />
+            </Pattern>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#dots)" />
+        </Svg>
 
-        {/* CONTENT */}
+        {/* ── TOP BAR ── */}
+        <View style={[s.topBar, { paddingTop: topPad }]}>
+          <TouchableOpacity style={s.sqBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
+            <Ionicons name="chevron-back" size={18} color={T.ink} />
+          </TouchableOpacity>
+
+          <View style={{ flex: 1, marginHorizontal: 12 }}>
+            <Text style={s.pageTitle}>Check Out</Text>
+            <Text style={s.pageSub}>{items.length} {items.length === 1 ? 'item' : 'items'} to order</Text>
+          </View>
+
+          {/* Dark chip keeps NotificationBell's white icon readable on the white bar */}
+          <View style={s.bellWrap}>
+            <NotificationBell />
+          </View>
+        </View>
+
+        {/* ── CONTENT ── */}
         <Animated.View
           style={{
             flex: 1,
@@ -975,180 +922,184 @@ export default function CheckoutScreen({ navigation, route }) {
             transform: [{ translateY: bodyAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
           }}
         >
-        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} style={{ flex: 1 }}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 22, paddingBottom: 80 }}
-          keyboardShouldPersistTaps="handled">
-
-          {/* User card */}
-          {user && (
-            <>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-                <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-                <Text style={s.sectionLabel}>Franchisee</Text>
+          <ScrollView
+            ref={scrollRef}
+            showsVerticalScrollIndicator={false}
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 60 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Franchisee */}
+            {user && (
+              <View>
+                <SectionHead icon="person-outline" title="Franchisee" />
+                <View style={s.card}>
+                  <View style={s.avatar}>
+                    <Text style={s.avatarTxt}>{userInitial}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.userName} numberOfLines={1}>{user.name}</Text>
+                    {user.role ? <Text style={s.userMeta}>{user.role}</Text> : null}
+                    {user.branch ? (
+                      <View style={s.branchPill}>
+                        <Ionicons name="storefront-outline" size={11} color={T.action} />
+                        <Text style={s.branchPillTxt}>{user.branch}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
               </View>
-              <View style={s.userCard}>
-                <View style={s.userThumb}>
-                  <Ionicons name="person" size={22} color={T.green700} />
+            )}
+
+            {/* Order summary */}
+            <View style={{ marginTop: 22 }}>
+              <SectionHead
+                icon="receipt-outline"
+                title="Order summary"
+                sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`}
+              />
+              <View style={[s.card, { padding: 0, flexDirection: 'column', overflow: 'hidden' }]}>
+                {items.map((item, idx) => (
+                  <View key={item.id} style={[s.orderRow, idx > 0 && s.orderRowDivider]}>
+                    <View style={s.orderThumb}>
+                      {item.image_url
+                        ? <Image source={{ uri: item.image_url }} style={{ width: '100%', height: '100%', borderRadius: 10 }} resizeMode="contain" />
+                        : <Ionicons name="cube-outline" size={16} color={T.action} />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.orderItemName} numberOfLines={1}>{item.name}</Text>
+                      <Text style={s.orderItemUnit}>×{item.quantity} · {fmtPeso(item.price)} each</Text>
+                    </View>
+                    <Text style={s.orderItemPrice}>{fmtPeso(Number(item.price) * item.quantity)}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Delivery location */}
+            <View style={{ marginTop: 22 }}>
+              <SectionHead icon="location-outline" title="Delivery location" />
+              <View style={s.mapCard}>
+                <MapView
+                  style={{ flex: 1 }}
+                  region={region}
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                  pitchEnabled={false}
+                  rotateEnabled={false}
+                >
+                  {pinCoords && <Marker coordinate={pinCoords} pinColor={T.green800} />}
+                </MapView>
+                <TouchableOpacity style={s.mapExpandOverlay} onPress={() => setShowFullMap(true)} activeOpacity={0.85}>
+                  <View style={s.mapExpandHint}>
+                    <Ionicons name="expand" size={13} color={T.ink} />
+                    <Text style={s.mapExpandTxt}>Tap to pin location</Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleGetLocation} disabled={locLoading} style={s.locBtn}>
+                  {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={15} color={T.white} />}
+                  <Text style={s.locBtnTxt}>{locLoading ? 'Getting...' : 'Use my location'}</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={s.mapHint}>
+                Tap the map or drag the pin to set your exact delivery location.
+              </Text>
+
+              <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+                <View style={s.addressCard}>
+                  <Ionicons name="location" size={18} color={T.action} style={{ marginTop: 2 }} />
+                  <TextInput
+                    style={s.addressInput}
+                    placeholder="Address auto-fills from pin, or type manually"
+                    placeholderTextColor={T.mutedLt}
+                    value={address}
+                    onChangeText={setAddress}
+                    multiline
+                    onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 500)}
+                  />
+                </View>
+              </KeyboardAvoidingView>
+
+              <TouchableOpacity
+                onPress={async () => {
+                  try {
+                    const stored = await AsyncStorage.getItem('@user');
+                    const parsed = stored ? JSON.parse(stored) : {};
+                    const userId = parsed.id ?? await AsyncStorage.getItem('userId');
+                    await AsyncStorage.setItem('@user', JSON.stringify({ ...parsed, savedAddress: address.trim() }));
+                    if (userId) {
+                      await fetch(`${API_BASE_URL}/users/${userId}/saved-address`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ savedAddress: address.trim() }),
+                      });
+                    }
+                    Alert.alert('Address Saved', 'Your address has been saved for future orders.');
+                  } catch {}
+                }}
+                style={s.saveAddr}
+              >
+                <Ionicons name="bookmark-outline" size={14} color={T.action} />
+                <Text style={s.saveAddrTxt}>Save this address</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Payment method */}
+            <View style={{ marginTop: 22 }}>
+              <SectionHead icon="wallet-outline" title="Payment method" />
+
+              {/* GCash option */}
+              <TouchableOpacity
+                onPress={() => setSelectedPayment('gcash')}
+                style={[s.payCard, selectedPayment === 'gcash' && s.payCardSelected]}
+                activeOpacity={0.85}
+              >
+                <View style={[s.payThumb, { backgroundColor: T.blueBg, borderColor: '#BFDBFE' }]}>
+                  <Text style={{ fontFamily: BOLD, fontSize: 16, color: T.blue }}>G</Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.userName}>{user.name}</Text>
-                  <Text style={s.userMeta}>{user.role}</Text>
-                  {user.branch && <Text style={s.userMeta}>{user.branch}</Text>}
+                  <Text style={s.payLabel}>GCash</Text>
+                  <Text style={s.payDesc}>Pay via QR code — instant confirmation</Text>
                 </View>
-              </View>
-            </>
-          )}
+                <View style={[s.radioOuter, selectedPayment === 'gcash' && { borderColor: T.action }]}>
+                  {selectedPayment === 'gcash' && <View style={s.radioInner} />}
+                </View>
+              </TouchableOpacity>
 
-          {/* Order summary */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14, marginTop: 22 }}>
-            <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-            <Text style={s.sectionLabel}>Order Summary</Text>
-          </View>
-          <View style={s.summaryCard}>
-            {items.map((item, idx) => (
-              <View key={item.id} style={[s.orderRow, idx < items.length - 1 && { borderBottomWidth: 1, borderBottomColor: T.border }]}>
-                <View style={s.orderThumb}>
-                  {item.image_url
-                    ? <Image source={{ uri: item.image_url }} style={{ width: '100%', height: '100%', borderRadius: 10 }} resizeMode="contain" />
-                    : <Ionicons name="cube-outline" size={16} color={T.green700} />}
+              {/* COD option */}
+              <TouchableOpacity
+                onPress={() => setSelectedPayment('cod')}
+                style={[s.payCard, selectedPayment === 'cod' && s.payCardSelected]}
+                activeOpacity={0.85}
+              >
+                <View style={[s.payThumb, { backgroundColor: T.green50, borderColor: T.green100 }]}>
+                  <Ionicons name="cash-outline" size={20} color={T.green800} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.orderItemName}>{item.name}</Text>
-                  <Text style={s.orderItemUnit}>×{item.quantity}</Text>
+                  <Text style={s.payLabel}>Cash on Delivery</Text>
+                  <Text style={s.payDesc}>Pay when your order arrives</Text>
                 </View>
-                <Text style={s.orderItemPrice}>{fmtPeso(Number(item.price) * item.quantity)}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* Map */}
-          <View style={{ marginTop: 22 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-              <Text style={s.sectionLabel}>Delivery Location</Text>
-            </View>
-            <View style={s.mapCard}>
-              <MapView style={{ flex: 1, borderRadius: 16 }} region={region} scrollEnabled={false} zoomEnabled={false} pitchEnabled={false} rotateEnabled={false}>
-                {pinCoords && <Marker coordinate={pinCoords} pinColor={T.green800} />}
-              </MapView>
-              <TouchableOpacity style={s.mapExpandOverlay} onPress={() => setShowFullMap(true)} activeOpacity={0.85}>
-                <View style={s.mapExpandHint}>
-                  <Ionicons name="expand" size={13} color={T.white} />
-                  <Text style={s.mapExpandTxt}>Tap to pin location</Text>
+                <View style={[s.radioOuter, selectedPayment === 'cod' && { borderColor: T.action }]}>
+                  {selectedPayment === 'cod' && <View style={s.radioInner} />}
                 </View>
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleGetLocation} disabled={locLoading} style={s.locBtn}>
-                {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={16} color={T.white} />}
-                <Text style={s.locBtnTxt}>{locLoading ? 'Getting...' : 'Use my location'}</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={s.mapHint}>
-              Tap the map or drag the pin to set your exact delivery location.
-            </Text>
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-              <View style={s.addressCard}
-                onLayout={() => {}}>
-                <Ionicons name="location" size={20} color={T.green700} style={{ marginTop: 2 }} />
-                <TextInput
-                  style={s.addressInput}
-                  placeholder="Address auto-fills from pin, or type manually"
-                  placeholderTextColor={T.mutedLt}
-                  value={address}
-                  onChangeText={setAddress}
-                  multiline
-                  onFocus={() => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 500)}
-                />
-              </View>
-            </KeyboardAvoidingView>
-            <TouchableOpacity
-              onPress={async () => {
-                try {
-                  const stored = await AsyncStorage.getItem('@user');
-                  const parsed = stored ? JSON.parse(stored) : {};
-                  const userId = parsed.id ?? await AsyncStorage.getItem('userId');
-                  await AsyncStorage.setItem('@user', JSON.stringify({ ...parsed, savedAddress: address.trim() }));
-                  if (userId) {
-                    await fetch(`${API_BASE_URL}/users/${userId}/saved-address`, {
-                      method: 'PATCH',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ savedAddress: address.trim() }),
-                    });
-                  }
-                  Alert.alert('Address Saved', 'Your address has been saved for future orders.');
-                } catch {}
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, alignSelf: 'flex-end' }}>
-              <Ionicons name="bookmark-outline" size={14} color={T.green700} />
-              <Text style={s.saveAddrTxt}>Save this address</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Payment method */}
-          <View style={{ marginTop: 24 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-              <Text style={s.sectionLabel}>Payment Method</Text>
             </View>
 
-            {/* GCash option */}
-            <TouchableOpacity
-              onPress={() => setSelectedPayment('gcash')}
-              style={[s.payCard, selectedPayment === 'gcash' && s.payCardSelected]}
-              activeOpacity={0.85}
-            >
-              <View style={[s.payThumb, { backgroundColor: T.blueBg, borderColor: '#BFDBFE' }]}>
-                <Text style={{ fontFamily: BOLD, fontSize: 16, color: T.blue }}>G</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.payLabel}>GCash</Text>
-                <Text style={s.payDesc}>Pay via QR code — instant confirmation</Text>
-              </View>
-              <View style={[s.radioOuter, selectedPayment === 'gcash' && { borderColor: T.green700 }]}>
-                {selectedPayment === 'gcash' && <View style={s.radioInner} />}
-              </View>
-            </TouchableOpacity>
-
-            {/* COD option */}
-            <TouchableOpacity
-              onPress={() => setSelectedPayment('cod')}
-              style={[s.payCard, selectedPayment === 'cod' && s.payCardSelected]}
-              activeOpacity={0.85}
-            >
-              <View style={[s.payThumb, { backgroundColor: T.green50, borderColor: T.green100 }]}>
-                <Ionicons name="cash-outline" size={20} color={T.green800} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.payLabel}>Cash on Delivery</Text>
-                <Text style={s.payDesc}>Pay when your order arrives</Text>
-              </View>
-              <View style={[s.radioOuter, selectedPayment === 'cod' && { borderColor: T.green700 }]}>
-                {selectedPayment === 'cod' && <View style={s.radioInner} />}
-              </View>
-            </TouchableOpacity>
-          </View>
-
-        </ScrollView>
+          </ScrollView>
         </Animated.View>
 
-        {/* BOTTOM SUMMARY */}
-        <View style={s.bottomCard}>
-          <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-            style={{ height: 3, borderRadius: 2, marginBottom: 18 }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-            <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-            <Text style={s.sectionLabel}>Order Total</Text>
-          </View>
+        {/* ── BOTTOM SUMMARY ── */}
+        <View style={s.bottomBar}>
           <View style={s.totalRow}>
-            <Text style={s.totalLabel}>Total Amount</Text>
+            <View>
+              <Text style={s.totalLabel}>Total amount</Text>
+              <View style={s.payMethodChip}>
+                {selectedPayment === 'gcash'
+                  ? <><Text style={{ fontFamily: BOLD, fontSize: 12, color: T.blue }}>G</Text><Text style={[s.payMethodChipTxt, { color: T.blue }]}> GCash</Text></>
+                  : <><Ionicons name="cash-outline" size={13} color={T.green800} /><Text style={[s.payMethodChipTxt, { color: T.green800 }]}> Cash on Delivery</Text></>}
+              </View>
+            </View>
             <Text style={s.totalAmt}>{fmtPeso(total)}</Text>
-          </View>
-
-          {/* Payment method summary chip */}
-          <View style={s.payMethodChip}>
-            {selectedPayment === 'gcash'
-              ? <><Text style={{ fontFamily: BOLD, fontSize: 13, color: T.blue }}>G</Text><Text style={[s.payMethodChipTxt, { color: T.blue }]}>  GCash payment</Text></>
-              : <><Ionicons name="cash-outline" size={14} color={T.green800} /><Text style={[s.payMethodChipTxt, { color: T.green800 }]}>  Cash on Delivery</Text></>
-            }
           </View>
 
           <TouchableOpacity
@@ -1157,20 +1108,17 @@ export default function CheckoutScreen({ navigation, route }) {
             onPress={handlePlaceOrder}
             disabled={loading}
           >
-            <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.placeGrad}>
-              {loading
-                ? <ActivityIndicator color={T.white} />
-                : <>
-                    <Ionicons
-                      name={selectedPayment === 'gcash' ? 'qr-code-outline' : 'checkmark-circle-outline'}
-                      size={18} color={T.white} style={{ marginRight: 8 }}
-                    />
-                    <Text style={s.placeTxt}>
-                      {selectedPayment === 'gcash' ? 'Pay with GCash' : 'Place Order (COD)'}
-                    </Text>
-                  </>
-              }
-            </LinearGradient>
+            {loading
+              ? <ActivityIndicator color={T.white} />
+              : <>
+                  <Ionicons
+                    name={selectedPayment === 'gcash' ? 'qr-code-outline' : 'checkmark-circle-outline'}
+                    size={18} color={T.white} style={{ marginRight: 8 }}
+                  />
+                  <Text style={s.placeTxt}>
+                    {selectedPayment === 'gcash' ? 'Pay with GCash' : 'Place Order (COD)'}
+                  </Text>
+                </>}
           </TouchableOpacity>
         </View>
       </View>
@@ -1180,121 +1128,134 @@ export default function CheckoutScreen({ navigation, route }) {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
-  header: { paddingBottom: 24, paddingHorizontal: 20, overflow: 'hidden' },
-  headerTop:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  eyebrow:     { fontSize: 9, color: 'rgba(255,255,255,0.65)', letterSpacing: 2.2, fontFamily: BOLD },
-  headerTitle: { fontSize: 20, color: T.white, letterSpacing: -0.4, marginTop: 3, fontFamily: BOLD },
-  backBtn: {
-    width: 36, height: 36, borderRadius: 11,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)',
-  },
-  countChip: {
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)',
-  },
-  countTxt: { fontSize: 9, color: T.yellow, letterSpacing: 1.2, fontFamily: BOLD },
+  root: { flex: 1, backgroundColor: T.page },
 
-  sectionLabel: { fontSize: 11, color: T.textDark, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: BOLD },
-
-  userCard: {
-    flexDirection: 'row', backgroundColor: T.white, borderRadius: 16,
-    padding: 14, borderWidth: 1, borderColor: T.border,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06, shadowRadius: 7, elevation: 3, gap: 12,
+  // Top bar
+  topBar: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 18, paddingBottom: 12,
+    backgroundColor: T.white, borderBottomWidth: 1, borderBottomColor: T.border,
   },
-  userThumb: {
-    width: 52, height: 52, borderRadius: 14, backgroundColor: T.green50,
+  sqBtn: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.white,
+    borderWidth: 1, borderColor: T.border2, alignItems: 'center', justifyContent: 'center',
+  },
+  pageTitle: { fontSize: 20, color: T.ink, letterSpacing: -.5, fontFamily: BOLD },
+  pageSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
+  bellWrap: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.green800,
     alignItems: 'center', justifyContent: 'center',
+  },
+
+  // Headings
+  headBar: { width: 5, height: 22, borderRadius: 3, backgroundColor: T.action, marginRight: 10 },
+  headTitle: { fontSize: 15, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  headSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
+
+  // Cards
+  card: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: T.white, borderRadius: 14,
+    padding: 14, borderWidth: 1, borderColor: T.border, gap: 12,
+  },
+  avatar: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#12200c', alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { fontSize: 18, color: '#d7f08a', fontFamily: BOLD },
+  userName: { fontSize: 14, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  userMeta: { fontSize: 10.5, color: T.muted, fontFamily: MONO, marginTop: 2 },
+  branchPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 6,
+    backgroundColor: T.green50, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3,
     borderWidth: 1, borderColor: T.green100,
   },
-  userName: { fontSize: 14, color: T.ink, letterSpacing: -0.2, fontFamily: BOLD },
-  userMeta: { fontSize: 10, color: T.mutedLt, fontFamily: MONO, marginTop: 2 },
+  branchPillTxt: { fontSize: 10.5, color: T.green800, fontFamily: BOLD },
 
-  summaryCard: {
-    backgroundColor: T.white, borderRadius: 16, borderWidth: 1, borderColor: T.border,
-    overflow: 'hidden', shadowColor: T.green800, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06, shadowRadius: 7, elevation: 3,
-  },
-  orderRow: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 },
+  // Order rows
+  orderRow: { flexDirection: 'row', alignItems: 'center', padding: 13, gap: 12, width: '100%' },
+  orderRowDivider: { borderTopWidth: 1, borderTopColor: T.green50 },
   orderThumb: {
-    width: 36, height: 36, borderRadius: 10, backgroundColor: T.green50,
-    alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: T.green100,
+    width: 38, height: 38, borderRadius: 11, backgroundColor: T.green50,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: T.green100,
   },
-  orderItemName:  { fontSize: 13, color: T.ink, fontFamily: BOLD },
-  orderItemUnit:  { fontSize: 10, color: T.mutedLt, fontFamily: MONO, marginTop: 2 },
-  orderItemPrice: { fontSize: 14, color: T.green800, fontFamily: BOLD },
+  orderItemName: { fontSize: 13, color: T.ink, fontFamily: BOLD },
+  orderItemUnit: { fontSize: 10.5, color: T.muted, fontFamily: MONO, marginTop: 2 },
+  orderItemPrice: { fontSize: 13.5, color: T.ink, fontFamily: BOLD },
 
-  mapCard: { height: 220, borderRadius: 16, borderWidth: 1, borderColor: T.border, overflow: 'hidden', position: 'relative' },
-  mapExpandOverlay: { position: 'absolute', inset: 0, borderRadius: 16 },
+  // Map
+  mapCard: { height: 200, borderRadius: 14, borderWidth: 1, borderColor: T.border, overflow: 'hidden', position: 'relative' },
+  mapExpandOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   mapExpandHint: {
     position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(44,92,22,0.55)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20,
+    backgroundColor: T.white, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10,
+    borderWidth: 1, borderColor: T.border2,
   },
-  mapExpandTxt: { color: T.white, fontSize: 11, fontFamily: BOLD },
+  mapExpandTxt: { color: T.ink, fontSize: 11, fontFamily: BOLD },
   locBtn: {
     position: 'absolute', bottom: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: T.green800, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+    backgroundColor: T.action, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
   },
   locBtnTxt: { color: T.white, fontSize: 11, fontFamily: BOLD },
-  mapHint: { fontSize: 11, color: T.mutedLt, fontFamily: MONO, marginBottom: 10, marginTop: 6 },
+  mapHint: { fontSize: 11, color: T.muted, fontFamily: MONO, marginBottom: 10, marginTop: 8 },
 
   addressCard: {
-    flexDirection: 'row', backgroundColor: T.white, borderRadius: 16, padding: 14,
-    borderWidth: 2, borderColor: T.teal600,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06, shadowRadius: 7, elevation: 3, gap: 10,
+    flexDirection: 'row', backgroundColor: T.white, borderRadius: 14, padding: 14,
+    borderWidth: 1.5, borderColor: T.activeBorder, gap: 10,
   },
   addressInput: { flex: 1, fontSize: 13, color: T.ink, fontFamily: MONO, minHeight: 48 },
-  saveAddrTxt: { fontSize: 11, color: T.green700, fontFamily: BOLD },
+  saveAddr: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, alignSelf: 'flex-end' },
+  saveAddrTxt: { fontSize: 11.5, color: T.action, fontFamily: BOLD },
 
   // Payment cards
   payCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: T.white, borderRadius: 16,
-    padding: 14, marginBottom: 12, borderWidth: 1, borderColor: T.border,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06, shadowRadius: 7, elevation: 3, gap: 12,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: T.white, borderRadius: 14,
+    padding: 13, marginBottom: 10, borderWidth: 1, borderColor: T.border, gap: 12,
   },
-  payCardSelected: { borderWidth: 2, borderColor: T.teal600 },
-  payThumb: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  payCardSelected: { backgroundColor: T.activeBg, borderColor: T.activeBorder },
+  payThumb: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   payLabel: { fontSize: 14, color: T.ink, fontFamily: BOLD },
-  payDesc:  { fontSize: 11, color: T.mutedLt, marginTop: 2, fontFamily: MONO },
-  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: T.border, alignItems: 'center', justifyContent: 'center' },
-  radioInner: { width: 11, height: 11, borderRadius: 5.5, backgroundColor: T.green700 },
+  payDesc: { fontSize: 11, color: T.muted, marginTop: 2, fontFamily: MONO },
+  radioOuter: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: T.border2, alignItems: 'center', justifyContent: 'center', backgroundColor: T.white },
+  radioInner: { width: 11, height: 11, borderRadius: 5.5, backgroundColor: T.action },
 
   // Full map
-  fullMapOverlay:  { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, flex: 1 },
-  fullMapHeader:   { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: T.green800, paddingTop: Platform.OS === 'ios' ? 54 : 32, paddingBottom: 14, paddingHorizontal: 18 },
-  fullMapBack:     { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
-  fullMapTitle:    { fontSize: 15, color: T.white, letterSpacing: 0.2, fontFamily: BOLD },
-  fullMapDone:     { backgroundColor: T.yellow, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
-  fullMapDoneTxt:  { fontSize: 13, color: T.green900, fontFamily: BOLD },
-  fullMapBottom:   { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.white, paddingHorizontal: 18, paddingVertical: 16, borderTopWidth: 1, borderTopColor: T.border, paddingBottom: Platform.OS === 'ios' ? 32 : 16 },
-  fullMapAddress:  { flex: 1, fontSize: 13, color: T.ink, fontFamily: MONO },
-  fullMapLocBtn:   { position: 'absolute', bottom: Platform.OS === 'ios' ? 110 : 90, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: T.green800, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 5 },
+  fullMapOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, flex: 1, backgroundColor: T.white },
+  fullMapHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: T.white,
+    paddingTop: Platform.OS === 'ios' ? 54 : 32, paddingBottom: 12, paddingHorizontal: 18,
+    borderBottomWidth: 1, borderBottomColor: T.border,
+  },
+  fullMapTitle: { fontSize: 16, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  fullMapDone: { backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12 },
+  fullMapDoneTxt: { fontSize: 13, color: T.white, fontFamily: BOLD },
+  fullMapBottom: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.white,
+    paddingHorizontal: 18, paddingVertical: 14, borderTopWidth: 1, borderTopColor: T.border,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 16,
+  },
+  fullMapAddress: { flex: 1, fontSize: 13, color: T.ink, fontFamily: MONO },
+  fullMapLocBtn: {
+    position: 'absolute', bottom: Platform.OS === 'ios' ? 116 : 96, right: 16, width: 44, height: 44,
+    borderRadius: 14, backgroundColor: T.action, alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 5,
+  },
 
-  // Bottom
-  bottomCard: {
-    backgroundColor: T.white, paddingHorizontal: 22, paddingTop: 4,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.08, shadowRadius: 12, elevation: 8,
+  // Bottom bar
+  bottomBar: {
+    backgroundColor: T.white, paddingHorizontal: 18, paddingTop: 16,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+    borderTopWidth: 1, borderTopColor: T.border,
+    borderTopLeftRadius: 20, borderTopRightRadius: 20,
   },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  totalLabel: { fontSize: 12, color: T.muted, fontFamily: MONO, textTransform: 'uppercase', letterSpacing: 0.6 },
-  totalAmt: { fontSize: 26, color: T.green800, letterSpacing: -0.5, fontFamily: BOLD },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  totalLabel: { fontSize: 13, color: T.ink, fontFamily: BOLD },
+  totalAmt: { fontSize: 24, color: T.ink, letterSpacing: -.6, fontFamily: BOLD },
   payMethodChip: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: T.green50, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: T.border,
-    marginBottom: 14, alignSelf: 'flex-start',
+    flexDirection: 'row', alignItems: 'center', backgroundColor: T.chip, borderRadius: 8,
+    paddingHorizontal: 9, paddingVertical: 4, borderWidth: 1, borderColor: T.border,
+    marginTop: 6, alignSelf: 'flex-start',
   },
-  payMethodChipTxt: { fontSize: 12, fontFamily: BOLD },
-  placeBtn: { borderRadius: 15, overflow: 'hidden' },
-  placeGrad: { paddingVertical: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
-  placeTxt: { color: T.white, fontSize: 14, letterSpacing: 0.3, fontFamily: BOLD },
+  payMethodChipTxt: { fontSize: 11.5, fontFamily: BOLD },
+  placeBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: T.action, borderRadius: 14, paddingVertical: 15,
+  },
+  placeTxt: { color: T.white, fontSize: 14, fontFamily: BOLD },
 });

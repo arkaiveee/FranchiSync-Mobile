@@ -20,12 +20,11 @@ import {
   UIManager,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../api/api";
 import { setItem, removeItem } from "../utils/storage";
 import Constants from 'expo-constants';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, Pattern, Circle, Rect } from 'react-native-svg';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import MapView, { Marker } from 'react-native-maps';
@@ -36,6 +35,7 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import NotificationBell from './NotificationBell';
+import { useDrawer } from "../components/DrawerContext";
 
 const { width } = Dimensions.get("window");
 
@@ -47,7 +47,7 @@ const animateLayout = () => {
   LayoutAnimation.configureNext(LayoutAnimation.create(260, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
 };
 
-// ─── Fonts (aligned with Login / Splash / Shop / Announcements / Home) ───────
+// ─── Fonts ────────────────────────────────────────────────────────────────────
 const MONO = 'PlusJakartaSans_400Regular';
 const BOLD = 'PlusJakartaSans_700Bold';
 
@@ -59,21 +59,24 @@ Notifications.setNotificationHandler({
     shouldSetBadge: true,
   }),
 });
-// ─── Brand palette (aligned with Login / Splash / Shop / Announcements / Home) ─
+
+// ─── Palette — same light, flat, green-tinted look as the Dashboard ──────────
 const T = {
-  green900: '#2c5c16', green800: '#2c5c16', green700: '#509820',
+  green900: '#1f4310', green800: '#2c5c16', green700: '#2c5c16',
   green600: '#5aa628', green500: '#66b833',
-  green200: '#bfe3a0', green100: '#dcefc9', green50:  '#f1f8e8',
-  teal800:  '#a9822c', teal600:  '#d4a63c',
-  teal100:  '#f6ecd2', teal50:   '#fbf3df',
-  gold1:    '#d4a63c', gold2:    '#b9822a', gold3:    '#e6c573',
-  goldLight:'#f6ecd2', goldBg:   '#fbf3df', goldBorder:'#eedaab',
-  yellow:   '#d4a63c',
-  white:    '#FFFFFF',
-  bg:       '#FFFFFF', border:   'rgba(44,92,22,0.14)',
-  ink:      '#2c5c16', textDark: '#2c5c16',
-  muted:    'rgba(44,92,22,0.62)', mutedLt:  'rgba(44,92,22,0.38)',
-  red:      '#dc2626', redBg:    '#FEF2F2',
+  green200: '#bfe3a0', green100: '#dcefc9', green50: '#f1f8e8',
+  action: '#4b8a26',
+  activeBg: '#EAF3DC', activeBorder: '#a9d07a',
+  gold: '#d4a63c',
+  white: '#FFFFFF',
+  page: '#F6F9F2',
+  chip: '#F3F6F0',
+  border: 'rgba(44,92,22,0.13)',
+  border2: 'rgba(44,92,22,0.22)',
+  ink: '#141c16',
+  muted: '#6b7768',
+  mutedLt: '#9aa596',
+  red: '#dc2626', redBg: '#FEF2F2', redBorder: '#FFCDD2',
 };
 
 const PROFILE_DEFAULTS = {
@@ -90,72 +93,32 @@ const normalizeProfile = (data) => ({
   currentPassword: "", newPassword: "", confirmPassword: "",
 });
 
-// ─── Animated wave layer ──────────────────────────────────────────────────────
-function WaveLayer() {
-  const a1 = useRef(new Animated.Value(0)).current;
-  const a2 = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.timing(a1, { toValue: 1, duration: 7000, easing: Easing.linear, useNativeDriver: true })).start();
-    Animated.loop(Animated.timing(a2, { toValue: 1, duration: 5200, easing: Easing.linear, useNativeDriver: true })).start();
-  }, []);
-  const tx1 = a1.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const tx2 = a2.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 2] });
-  const W = width * 3, H = 60;
-  const mkW = (yB, amp) => `M0,${yB} ` + Array.from({ length: 12 }, (_, i) => {
-    const x0 = (i / 12) * W, x1 = ((i + .5) / 12) * W, x2 = ((i + 1) / 12) * W;
-    return `C${x0 + W / 24},${yB - amp} ${x1 - W / 24},${yB + amp} ${x2},${yB}`;
-  }).join(' ') + ` L${W},${H} L0,${H} Z`;
+// ─── Small building blocks ────────────────────────────────────────────────────
+function IconChip({ name, color = T.ink, bg = T.chip, size = 34 }) {
   return (
-    <View style={{ overflow: 'hidden', height: H, position: 'absolute', left: 0, right: 0, bottom: 0 }} pointerEvents="none">
-      <Animated.View style={{ position: 'absolute', transform: [{ translateX: tx1 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(24, 10)} fill="rgba(255,255,255,0.18)" /></Svg>
-      </Animated.View>
-      <Animated.View style={{ position: 'absolute', transform: [{ translateX: tx2 }] }}>
-        <Svg width={W} height={H}><Path d={mkW(32, 7)} fill="rgba(255,255,255,0.10)" /></Svg>
-      </Animated.View>
+    <View
+      style={{
+        width: size, height: size, borderRadius: size * 0.3,
+        backgroundColor: bg, borderWidth: 1, borderColor: `${color}30`,
+        alignItems: 'center', justifyContent: 'center',
+      }}
+    >
+      <Ionicons name={name} size={size * 0.5} color={color} />
     </View>
   );
 }
 
-// ─── Rising pollen dots ───────────────────────────────────────────────────────
-function Pollen({ x, delay, dur }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.sequence([
-      Animated.delay(delay),
-      Animated.timing(a, { toValue: 1, duration: dur, easing: Easing.linear, useNativeDriver: true }),
-      Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-    ])).start();
-  }, []);
-  const ty = a.interpolate({ inputRange: [0, 1], outputRange: [0, -80] });
-  const op = a.interpolate({ inputRange: [0, .1, .8, 1], outputRange: [0, .4, .15, 0] });
-  const sc = a.interpolate({ inputRange: [0, .5, 1], outputRange: [.5, 1, .2] });
+// Green bar + icon + title — same card heading as the Dashboard
+function SectionHead({ icon, title, sub, right }) {
   return (
-    <Animated.View style={{
-      position: 'absolute', left: x, bottom: 16,
-      width: 5, height: 5, borderRadius: 2.5,
-      backgroundColor: 'rgba(255,255,255,0.55)',
-      transform: [{ translateY: ty }, { scale: sc }], opacity: op,
-    }} />
-  );
-}
-
-// ─── Pulse ring ───────────────────────────────────────────────────────────────
-function PulseRing({ color }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.loop(Animated.sequence([
-      Animated.timing(a, { toValue: 1, duration: 1000, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
-      Animated.delay(500),
-    ])).start();
-  }, []);
-  const sc = a.interpolate({ inputRange: [0, 1], outputRange: [1, 2.8] });
-  const op = a.interpolate({ inputRange: [0, 1], outputRange: [.6, 0] });
-  return (
-    <View style={{ width: 10, height: 10, alignItems: 'center', justifyContent: 'center' }}>
-      <Animated.View style={{ position: 'absolute', width: 10, height: 10, borderRadius: 5, backgroundColor: color, transform: [{ scale: sc }], opacity: op }} />
-      <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+      <View style={s.headBar} />
+      {icon ? <Ionicons name={icon} size={17} color={T.action} style={{ marginRight: 7 }} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={s.headTitle}>{title}</Text>
+        {sub ? <Text style={s.headSub}>{sub}</Text> : null}
+      </View>
+      {right}
     </View>
   );
 }
@@ -212,16 +175,6 @@ function ErrorBanner({ text }) {
   );
 }
 
-// ─── Section Label ────────────────────────────────────────────────────────────
-function SectionLabel({ label }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-      <Text style={{ fontSize: 11.5, color: T.textDark, letterSpacing: .6, textTransform: 'uppercase', fontFamily: BOLD }}>{label}</Text>
-    </View>
-  );
-}
-
 // ─── Input field ──────────────────────────────────────────────────────────────
 const RenderInput = ({
   label, value, field, half, keyboardType = "default",
@@ -261,7 +214,7 @@ const RenderInput = ({
         {rightIcon && <View style={{ marginRight: 5 }}>{rightIcon}</View>}
         {secure && isEditing && (
           <TouchableOpacity onPress={togglePw} style={s.eyeIcon}>
-            <Ionicons name={showPw ? "eye-off" : "eye"} size={18} color={T.green800} />
+            <Ionicons name={showPw ? "eye-off" : "eye"} size={18} color={T.action} />
           </TouchableOpacity>
         )}
       </View>
@@ -276,7 +229,7 @@ const ORDER_STEPS = [
   { key: "received", label: "Received", icon: "checkmark-circle-outline" },
 ];
 
-// ── UPDATED: OrderStatusCard now reads userId from AsyncStorage before navigating ──
+// OrderStatusCard reads userId from AsyncStorage before navigating
 function OrderStatusCard({ counts, loadingOrders, navigation }) {
   const navigateToOrders = async (statusFilter = null) => {
     try {
@@ -292,23 +245,20 @@ function OrderStatusCard({ counts, loadingOrders, navigation }) {
   };
 
   return (
-    <View style={s.orderCard}>
-      <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 3, borderRadius: 2, marginBottom: 16 }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-        <LinearGradient colors={[T.green700, T.teal600]} style={{ width: 4, height: 14, borderRadius: 2 }} />
-        <Text style={{ fontSize: 11.5, color: T.textDark, letterSpacing: .6, textTransform: 'uppercase', fontFamily: BOLD }}>My Orders</Text>
-        {/* ── UPDATED: "View All" passes userId ── */}
-        <TouchableOpacity
-          style={{ marginLeft: 'auto' }}
-          onPress={() => navigateToOrders(null)}
-        >
-          <Text style={{ fontSize: 11, color: T.green700, fontFamily: BOLD }}>View All ›</Text>
-        </TouchableOpacity>
-      </View>
+    <View style={s.card}>
+      <SectionHead
+        icon="receipt-outline"
+        title="My orders"
+        right={
+          <TouchableOpacity onPress={() => navigateToOrders(null)} style={s.viewAll} activeOpacity={0.8}>
+            <Text style={s.viewAllTxt}>View all</Text>
+            <Ionicons name="chevron-forward" size={12} color={T.action} />
+          </TouchableOpacity>
+        }
+      />
       <View style={s.orderSteps}>
         {ORDER_STEPS.map((step, i) => (
           <React.Fragment key={step.key}>
-            {/* ── UPDATED: each step tap passes userId + status ── */}
             <TouchableOpacity
               style={s.orderStep}
               activeOpacity={0.7}
@@ -316,11 +266,11 @@ function OrderStatusCard({ counts, loadingOrders, navigation }) {
             >
               <View style={s.orderIconWrap}>
                 {loadingOrders ? (
-                  <ActivityIndicator size="small" color={T.green800} />
+                  <View style={s.orderIconBg}><ActivityIndicator size="small" color={T.action} /></View>
                 ) : (
                   <>
                     <View style={s.orderIconBg}>
-                      <Ionicons name={step.icon} size={22} color={T.green800} />
+                      <Ionicons name={step.icon} size={20} color={T.action} />
                     </View>
                     {counts[step.key] > 0 && (
                       <View style={s.orderBadge}>
@@ -345,20 +295,13 @@ function OrderStatusCard({ counts, loadingOrders, navigation }) {
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 export default function ProfileScreen({ navigation }) {
+  const { openDrawer } = useDrawer();
   const [fontsLoaded] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_700Bold,
   });
 
-  // Smooth header entrance — presentation only
-  const headerAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(headerAnim, {
-      toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start();
-  }, []);
-
-  // Staggered entrance for the three main cards — presentation only
+  // Staggered entrance for the main cards — presentation only
   const orderCardAnim = useRef(new Animated.Value(0)).current;
   const infoCardAnim = useRef(new Animated.Value(0)).current;
   const securityCardAnim = useRef(new Animated.Value(0)).current;
@@ -380,7 +323,7 @@ export default function ProfileScreen({ navigation }) {
   const [confirmPwVisible, setConfirmPwVisible] = useState(false);
   const [pwChangedCardVisible, setPwChangedCardVisible] = useState(false);
   const [showLogoutCard, setShowLogoutCard] = useState(false);
-const [brand, setBrand] = useState("");
+  const [brand, setBrand] = useState("");
   const [orderCounts, setOrderCounts] = useState({ toShip: 0, shipping: 0, received: 0 });
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [showFullMap, setShowFullMap] = useState(false);
@@ -403,15 +346,15 @@ const [brand, setBrand] = useState("");
   const [currentPwStatus, setCurrentPwStatus] = useState("idle");
 
   const handleChange = (field, value) => {
-  if (field === "contactNumber") {
-    // Allow numbers only and limit to 11 digits
-    value = value.replace(/\D/g, "").slice(0, 11);
-  }
+    if (field === "contactNumber") {
+      // Allow numbers only and limit to 11 digits
+      value = value.replace(/\D/g, "").slice(0, 11);
+    }
 
-  setDraftData((prev) => ({ ...prev, [field]: value }));
+    setDraftData((prev) => ({ ...prev, [field]: value }));
 
-  if (error) setError("");
-};
+    if (error) setError("");
+  };
 
   const handleGetLocation = async () => {
     setLocLoading(true);
@@ -508,30 +451,30 @@ const [brand, setBrand] = useState("");
       try {
         const userId = await AsyncStorage.getItem("userId");
         if (!userId) return;
-       const userStr = await AsyncStorage.getItem("@user");
-      const cachedUser = userStr ? JSON.parse(userStr) : null;
-      setBrand(cachedUser?.brand || "");
+        const userStr = await AsyncStorage.getItem("@user");
+        const cachedUser = userStr ? JSON.parse(userStr) : null;
+        setBrand(cachedUser?.brand || "");
 
-      const user = await apiFetch(`/api/users/${userId}`, { method: "GET" });
-      const normalized = normalizeProfile(user);
-      setOriginalData(normalized);
-      setDraftData(normalized);
-if (Device.isDevice) {
-  try {
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status === 'granted') {
-      const tokenData = await Notifications.getExpoPushTokenAsync({
-        projectId: Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId,
-      });
-      await apiFetch(`/users/${userId}/push-token`, {
-        method: 'POST',
-        body: JSON.stringify({ token: tokenData.data }),
-      });
-    }
-  } catch (pushErr) {
-    console.log('Push token registration skipped:', pushErr.message);
-  }
-}
+        const user = await apiFetch(`/api/users/${userId}`, { method: "GET" });
+        const normalized = normalizeProfile(user);
+        setOriginalData(normalized);
+        setDraftData(normalized);
+        if (Device.isDevice) {
+          try {
+            const { status } = await Notifications.requestPermissionsAsync();
+            if (status === 'granted') {
+              const tokenData = await Notifications.getExpoPushTokenAsync({
+                projectId: Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId,
+              });
+              await apiFetch(`/users/${userId}/push-token`, {
+                method: 'POST',
+                body: JSON.stringify({ token: tokenData.data }),
+              });
+            }
+          } catch (pushErr) {
+            console.log('Push token registration skipped:', pushErr.message);
+          }
+        }
       } catch (e) {
         console.log("loadProfile error:", e);
       }
@@ -614,16 +557,16 @@ if (Device.isDevice) {
         const userId = await AsyncStorage.getItem("userId");
         if (!userId) throw new Error("No userId found. Please login again.");
 
-       const payload = {
-        firstName: draftData.firstName, lastName: draftData.lastName,
-        middleInitial: draftData.middleInitial,
-        age: draftData.age !== "" ? Number(draftData.age) : null,
-        address: draftData.address?.trim() ?? "",
-        savedAddress: draftData.savedAddress?.trim() ?? "",
-        contactNumber: draftData.contactNumber,
-        email: draftData.email,
-      };
-      if (isEditingPass && draftData.newPassword) payload.newPassword = draftData.newPassword;
+        const payload = {
+          firstName: draftData.firstName, lastName: draftData.lastName,
+          middleInitial: draftData.middleInitial,
+          age: draftData.age !== "" ? Number(draftData.age) : null,
+          address: draftData.address?.trim() ?? "",
+          savedAddress: draftData.savedAddress?.trim() ?? "",
+          contactNumber: draftData.contactNumber,
+          email: draftData.email,
+        };
+        if (isEditingPass && draftData.newPassword) payload.newPassword = draftData.newPassword;
 
         const stored = await AsyncStorage.getItem('user');
         const parsed = stored ? JSON.parse(stored) : {};
@@ -635,7 +578,6 @@ if (Device.isDevice) {
         const updated = await apiFetch(`/api/users/${userId}`, { method: "PUT", body: JSON.stringify(payload) });
         const n = normalizeProfile(updated.user ?? updated);
 
-        
         setOriginalData(n); setDraftData(n);
         setIsEditingInfo(false); setIsEditingPass(false);
         setDraftData((prev) => ({ ...prev, currentPassword: "", newPassword: "", confirmPassword: "" }));
@@ -709,18 +651,20 @@ if (Device.isDevice) {
 
   if (!fontsLoaded) return null;
 
-  const headerTopPad = Platform.OS === 'ios' ? 74 : (StatusBar.currentHeight || 24) + 34;
+  const topPad = Platform.OS === 'ios' ? 54 : (StatusBar.currentHeight || 24) + 12;
+  const initials = ((originalData.firstName?.[0] || "U") + (originalData.lastName?.[0] || "")).toUpperCase();
+  const fullName = originalData.firstName ? `${originalData.firstName} ${originalData.lastName}` : "Loading...";
 
   return (
     <>
       {showFullMap && (
         <View style={s.fullMapOverlay}>
-          <StatusBar barStyle="light-content" backgroundColor="#000" />
+          <StatusBar barStyle="dark-content" backgroundColor={T.white} />
           <View style={s.fullMapHeader}>
-            <TouchableOpacity onPress={() => setShowFullMap(false)} style={s.fullMapBack}>
-              <Ionicons name="arrow-back" size={18} color={T.white} />
+            <TouchableOpacity onPress={() => setShowFullMap(false)} style={s.sqBtn}>
+              <Ionicons name="chevron-back" size={18} color={T.ink} />
             </TouchableOpacity>
-            <Text style={s.fullMapTitle}>Pin Your Address</Text>
+            <Text style={s.fullMapTitle}>Pin your address</Text>
             <TouchableOpacity onPress={() => setShowFullMap(false)} style={s.fullMapDone}>
               <Text style={s.fullMapDoneTxt}>Done</Text>
             </TouchableOpacity>
@@ -741,262 +685,266 @@ if (Device.isDevice) {
             )}
           </MapView>
           <View style={s.fullMapBottom}>
-            <Ionicons name="location" size={16} color={T.teal600} />
+            <IconChip name="location" size={34} color={T.action} bg={T.green50} />
             <Text style={s.fullMapAddress} numberOfLines={2}>
               {draftData.address || 'Tap the map to pin your address'}
             </Text>
           </View>
           <TouchableOpacity onPress={handleGetLocation} disabled={locLoading} style={s.fullMapLocBtn}>
-            {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={16} color={T.white} />}
+            {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={18} color={T.white} />}
           </TouchableOpacity>
         </View>
       )}
 
-    <View style={s.root}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <View style={s.root}>
+        <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
-      {/* ── HEADER — gold gradient with waves, full-bleed flush at the top edge ── */}
-      <Animated.View
-        style={{
-          opacity: headerAnim,
-          transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-14, 0] }) }],
-        }}
-      >
-        <LinearGradient
-          colors={[T.gold3, T.gold1, T.gold2]}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-          style={[s.header, { paddingTop: headerTopPad }]}
-        >
-          <WaveLayer />
-          {[24, 68, 120, 175, 232, 286].map((x, i) => (
-            <Pollen key={i} x={x} delay={i * 440} dur={2400 + i * 320} />
-          ))}
+        {/* Faint dot grid behind everything, same as the Dashboard */}
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <Pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+              <Circle cx="1.5" cy="1.5" r="1" fill="rgba(44,92,22,0.07)" />
+            </Pattern>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#dots)" />
+        </Svg>
 
-          <View style={s.headerTop}>
-  <TouchableOpacity
-    style={s.backBtn}
-    onPress={() => navigation.goBack()}
-    activeOpacity={0.8}
-  >
-    <Ionicons name="chevron-back" size={19} color={T.white} />
-  </TouchableOpacity>
+        {/* ── TOP BAR ── */}
+        <View style={[s.topBar, { paddingTop: topPad }]}>
+         <TouchableOpacity
+  onPress={openDrawer}
+  activeOpacity={0.6}
+  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+  style={{ paddingVertical: 4, paddingRight: 4 }}
+>
+  <Ionicons name="menu" size={26} color={T.ink} />
+</TouchableOpacity>
 
-  <View style={s.avatarWrap}>
-              <LinearGradient colors={['rgba(255,255,255,0.35)', 'rgba(255,255,255,0.15)']} style={s.avatarRing}>
-                <View style={s.avatarInner}>
-                  <Text style={s.avatarInitials}>
-                    {(originalData.firstName?.[0] || "U") + (originalData.lastName?.[0] || "")}
-                  </Text>
-                </View>
-              </LinearGradient>
-            </View>
-
-            <View style={{ flex: 1, marginLeft: 14 }}>
-  <Text style={s.eyebrow}>{brand ? brand.toUpperCase() : "IFRANCHISE"}</Text>
-  <Text style={s.headerName}>
-    {originalData.firstName ? `${originalData.firstName} ${originalData.lastName}` : "Loading..."}
-  </Text>
-  <Text style={s.headerRole}>{originalData.role || "—"}</Text>
-</View>
-<NotificationBell borderColor="#b9822a" />
+          <View style={{ flex: 1, marginHorizontal: 12 }}>
+            <Text style={s.pageTitle}>My Profile</Text>
+           
           </View>
-        </LinearGradient>
-      </Animated.View>
 
-      {/* ── SUCCESS BANNER ── */}
-      {pwChangedCardVisible && <SuccessBanner />}
+          {/* Dark chip keeps NotificationBell's white icon readable on the white bar */}
+          <View style={s.bellWrap}>
+            <NotificationBell borderColor="#2c5c16" />
+          </View>
+        </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+        {/* ── SUCCESS BANNER ── */}
+        {pwChangedCardVisible && <SuccessBanner />}
 
-          <Animated.View style={cardEntrance(orderCardAnim)}>
-            <OrderStatusCard
-              counts={orderCounts}
-              loadingOrders={loadingOrders}
-              navigation={navigation}
-            />
-          </Animated.View>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
 
-          {/* ── Account Information ── */}
-          <Animated.View style={[s.card, cardEntrance(infoCardAnim)]}>
-            <View style={s.sectionHeader}>
-              <SectionLabel label="Account Information" />
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {isEditingInfo && (
-                  <AnimatedPressable
-                    onPress={handleInitialSave}
-                    disabled={loading}
-                    style={[s.editBtn, { backgroundColor: T.green800, borderColor: T.green800 }]}
-                  >
-                    {loading ? (
-                      <ActivityIndicator size="small" color={T.white} />
-                    ) : (
-                      <Text style={[s.editBtnText, { color: T.white }]}>Save</Text>
+            {/* ── Profile summary ── */}
+            <View style={[s.card, s.profileCard]}>
+              <View style={s.avatar}>
+                <Text style={s.avatarTxt}>{initials}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.profileName} numberOfLines={1}>{fullName}</Text>
+                <Text style={s.profileRole}>{originalData.role || "—"}</Text>
+                <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                  <View style={s.pill}>
+                    <Ionicons name="ribbon-outline" size={11} color={T.action} />
+                    <Text style={s.pillTxt}>{brand || "iFranchise"}</Text>
+                  </View>
+                  <View style={s.pill}>
+                    <Ionicons name="storefront-outline" size={11} color={T.action} />
+                    <Text style={s.pillTxt}>{originalData.branch || "—"}</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <Animated.View style={cardEntrance(orderCardAnim)}>
+              <OrderStatusCard
+                counts={orderCounts}
+                loadingOrders={loadingOrders}
+                navigation={navigation}
+              />
+            </Animated.View>
+
+            {/* ── Account Information ── */}
+            <Animated.View style={[s.card, cardEntrance(infoCardAnim)]}>
+              <SectionHead
+                icon="person-outline"
+                title="Account information"
+                right={
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {isEditingInfo && (
+                      <AnimatedPressable
+                        onPress={handleInitialSave}
+                        disabled={loading}
+                        style={[s.editBtn, s.editBtnActive]}
+                      >
+                        {loading ? (
+                          <ActivityIndicator size="small" color={T.white} />
+                        ) : (
+                          <Text style={[s.editBtnText, { color: T.white }]}>Save</Text>
+                        )}
+                      </AnimatedPressable>
                     )}
-                  </AnimatedPressable>
-                )}
-                <AnimatedPressable
-                  onPress={() => {
-                    animateLayout();
-                    if (isEditingInfo) setDraftData((prev) => ({ ...prev, ...originalData }));
-                    setIsEditingInfo(!isEditingInfo);
-                  }}
-                  style={[s.editBtn, isEditingInfo && s.editBtnActive]}
-                >
-                  <Text style={[s.editBtnText, isEditingInfo && { color: T.white }]}>
-                    {isEditingInfo ? "Cancel" : "Edit"}
-                  </Text>
-                </AnimatedPressable>
-              </View>
-            </View>
-            <View style={s.row}>
-              <RenderInput label="First Name" value={draftData.firstName} field="firstName" half isEditing={isEditingInfo} handleChange={handleChange} />
-              <RenderInput label="Last Name"  value={draftData.lastName}  field="lastName"  half isEditing={isEditingInfo} handleChange={handleChange} />
-            </View>
-            <View style={s.row}>
-  <RenderInput label="Role" value={draftData.role} field="role" half isEditing={false} isLocked={true} handleChange={handleChange} />
-  <RenderInput label="Branch" value={draftData.branch || '—'} field="branch" half isEditing={false} isLocked={true} handleChange={handleChange} />
-</View>
-         <RenderInput
-  label="Contact No."
-  value={draftData.contactNumber}
-  field="contactNumber"
-  keyboardType="phone-pad"
-  isEditing={isEditingInfo}
-  handleChange={handleChange}
-  placeholder="e.g. 09171234567"
-  maxLength={11}
-/>
-          {isEditingInfo && (
-            <View style={{ marginBottom: 12 }}>
-              <View style={s.miniMapCard}>
-                <MapView
-                  style={{ flex: 1, borderRadius: 14 }}
-                  region={region}
-                  scrollEnabled={false}
-                  zoomEnabled={false}
-                  pitchEnabled={false}
-                  rotateEnabled={false}
-                >
-                  {pinCoords && <Marker coordinate={pinCoords} pinColor={T.green800} />}
-                </MapView>
-                <TouchableOpacity style={s.mapExpandOverlay} onPress={() => setShowFullMap(true)} activeOpacity={0.85}>
-                  <View style={s.mapExpandHint}>
-                    <Ionicons name="expand" size={13} color={T.white} />
-                    <Text style={s.mapExpandTxt}>Tap to pin address</Text>
+                    <AnimatedPressable
+                      onPress={() => {
+                        animateLayout();
+                        if (isEditingInfo) setDraftData((prev) => ({ ...prev, ...originalData }));
+                        setIsEditingInfo(!isEditingInfo);
+                      }}
+                      style={s.editBtn}
+                    >
+                      <Text style={s.editBtnText}>{isEditingInfo ? "Cancel" : "Edit"}</Text>
+                    </AnimatedPressable>
                   </View>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={handleGetLocation} disabled={locLoading} style={s.locBtn}>
-                  {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={16} color={T.white} />}
-                  <Text style={s.locBtnTxt}>{locLoading ? 'Getting...' : 'Use my location'}</Text>
-                </TouchableOpacity>
+                }
+              />
+              <View style={s.row}>
+                <RenderInput label="First Name" value={draftData.firstName} field="firstName" half isEditing={isEditingInfo} handleChange={handleChange} />
+                <RenderInput label="Last Name"  value={draftData.lastName}  field="lastName"  half isEditing={isEditingInfo} handleChange={handleChange} />
               </View>
-            </View>
-          )}
-          <RenderInput label="Address" value={draftData.address} field="address" isEditing={isEditingInfo} handleChange={handleChange} />
-          <RenderInput
-            label="Saved Delivery Address"
-            value={draftData.savedAddress}
-            field="savedAddress"
-            isEditing={isEditingInfo}
-            handleChange={handleChange}
-            placeholder="Auto-filled from checkout map pin"
-          />
-          </Animated.View>
-
-          <View style={s.divider} />
-
-          {/* ── Security Settings ── */}
-          <Animated.View style={[s.card, cardEntrance(securityCardAnim)]}>
-            <View style={s.sectionHeader}>
-              <SectionLabel label="Security Settings" />
-              <AnimatedPressable
-                onPress={() => {
-                  animateLayout();
-                  if (isEditingPass) {
-                    setDraftData((prev) => ({ ...prev, currentPassword: "", newPassword: "", confirmPassword: "" }));
-                    setCurrentPwStatus("idle");
-                  }
-                  setIsEditingPass(!isEditingPass);
-                }}
-                style={[s.editBtn, isEditingPass && s.editBtnActive]}
-              >
-                <Text style={[s.editBtnText, isEditingPass && { color: T.white }]}>
-                  {isEditingPass ? "Cancel" : "Unlock"}
-                </Text>
-              </AnimatedPressable>
-            </View>
-
-            <RenderInput
-              label="Current Password *" value={draftData.currentPassword} field="currentPassword"
-              secure placeholder="Enter current password to change password"
-              isEditing={isEditingPass} handleChange={handleChange}
-              showPw={showPw} togglePw={() => setShowPw(!showPw)}
-              rightIcon={currentPwIcon}
-            />
-            {isEditingPass && currentPwStatus === "invalid" && (
-              <Text style={s.pwHintError}>Current password is incorrect.</Text>
-            )}
-            {isEditingPass && currentPwStatus === "valid" && (
-              <Text style={s.pwHintOk}>Password verified.</Text>
-            )}
-
-            <View style={s.inputGroup}>
-              <Text style={s.label}>New Password</Text>
-              <View style={[s.inputWrapper, !isEditingPass && s.disabledInput]}>
-                <TextInput
-                  style={s.inputField}
-                  secureTextEntry={!showPw}
-                  placeholder="Enter new password"
-                  placeholderTextColor={T.mutedLt}
-                  value={draftData.newPassword ?? ""}
-                  editable={isEditingPass}
-                  onChangeText={(text) => handleChange("newPassword", text)}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                {isEditingPass && (
-                  <TouchableOpacity onPress={() => setShowPw(!showPw)} style={s.eyeIcon}>
-                    <Ionicons name={showPw ? "eye-off" : "eye"} size={18} color={T.green800} />
-                  </TouchableOpacity>
-                )}
+              <View style={s.row}>
+                <RenderInput label="Role" value={draftData.role} field="role" half isEditing={false} isLocked={true} handleChange={handleChange} />
+                <RenderInput label="Branch" value={draftData.branch || '—'} field="branch" half isEditing={false} isLocked={true} handleChange={handleChange} />
               </View>
-              {isEditingPass && (
-                <View style={s.meterContainer}>
-                  <View style={s.meterBg}>
-                    <Animated.View style={[s.meterFill, {
-                      width: meterAnim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
-                      backgroundColor: STRICT_REGEX.test(draftData.newPassword) ? T.green800 : T.red,
-                    }]} />
+              <RenderInput
+                label="Contact No."
+                value={draftData.contactNumber}
+                field="contactNumber"
+                keyboardType="phone-pad"
+                isEditing={isEditingInfo}
+                handleChange={handleChange}
+                placeholder="e.g. 09171234567"
+                maxLength={11}
+              />
+              {isEditingInfo && (
+                <View style={{ marginBottom: 12 }}>
+                  <View style={s.miniMapCard}>
+                    <MapView
+                      style={{ flex: 1 }}
+                      region={region}
+                      scrollEnabled={false}
+                      zoomEnabled={false}
+                      pitchEnabled={false}
+                      rotateEnabled={false}
+                    >
+                      {pinCoords && <Marker coordinate={pinCoords} pinColor={T.green800} />}
+                    </MapView>
+                    <TouchableOpacity style={s.mapExpandOverlay} onPress={() => setShowFullMap(true)} activeOpacity={0.85}>
+                      <View style={s.mapExpandHint}>
+                        <Ionicons name="expand" size={13} color={T.ink} />
+                        <Text style={s.mapExpandTxt}>Tap to pin address</Text>
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={handleGetLocation} disabled={locLoading} style={s.locBtn}>
+                      {locLoading ? <ActivityIndicator size="small" color={T.white} /> : <Ionicons name="locate" size={15} color={T.white} />}
+                      <Text style={s.locBtnTxt}>{locLoading ? 'Getting...' : 'Use my location'}</Text>
+                    </TouchableOpacity>
                   </View>
-                  <Text style={s.strengthText}>
-                    {STRICT_REGEX.test(draftData.newPassword) ? "Strong" : "Weak"}
-                  </Text>
                 </View>
               )}
-            </View>
+              <RenderInput label="Address" value={draftData.address} field="address" isEditing={isEditingInfo} handleChange={handleChange} />
+              <RenderInput
+                label="Saved Delivery Address"
+                value={draftData.savedAddress}
+                field="savedAddress"
+                isEditing={isEditingInfo}
+                handleChange={handleChange}
+                placeholder="Auto-filled from checkout map pin"
+              />
+            </Animated.View>
 
-            <RenderInput
-              label="Confirm New Password" value={draftData.confirmPassword} field="confirmPassword"
-              secure placeholder="Re-type new password"
-              isEditing={isEditingPass} handleChange={handleChange}
-              showPw={showPw} togglePw={() => setShowPw(!showPw)}
-              rightIcon={
-                draftData.confirmPassword.length > 0 && isEditingPass ? (
-                  <Ionicons
-                    name={passwordsMatch ? "checkmark-circle" : "close-circle"}
-                    size={16}
-                    color={passwordsMatch ? T.green800 : T.red}
+            {/* ── Security Settings ── */}
+            <Animated.View style={[s.card, cardEntrance(securityCardAnim)]}>
+              <SectionHead
+                icon="shield-checkmark-outline"
+                title="Security settings"
+                right={
+                  <AnimatedPressable
+                    onPress={() => {
+                      animateLayout();
+                      if (isEditingPass) {
+                        setDraftData((prev) => ({ ...prev, currentPassword: "", newPassword: "", confirmPassword: "" }));
+                        setCurrentPwStatus("idle");
+                      }
+                      setIsEditingPass(!isEditingPass);
+                    }}
+                    style={s.editBtn}
+                  >
+                    <Text style={s.editBtnText}>{isEditingPass ? "Cancel" : "Unlock"}</Text>
+                  </AnimatedPressable>
+                }
+              />
+
+              <RenderInput
+                label="Current Password *" value={draftData.currentPassword} field="currentPassword"
+                secure placeholder="Enter current password to change password"
+                isEditing={isEditingPass} handleChange={handleChange}
+                showPw={showPw} togglePw={() => setShowPw(!showPw)}
+                rightIcon={currentPwIcon}
+              />
+              {isEditingPass && currentPwStatus === "invalid" && (
+                <Text style={s.pwHintError}>Current password is incorrect.</Text>
+              )}
+              {isEditingPass && currentPwStatus === "valid" && (
+                <Text style={s.pwHintOk}>Password verified.</Text>
+              )}
+
+              <View style={s.inputGroup}>
+                <Text style={s.label}>New Password</Text>
+                <View style={[s.inputWrapper, !isEditingPass && s.disabledInput]}>
+                  <TextInput
+                    style={s.inputField}
+                    secureTextEntry={!showPw}
+                    placeholder="Enter new password"
+                    placeholderTextColor={T.mutedLt}
+                    value={draftData.newPassword ?? ""}
+                    editable={isEditingPass}
+                    onChangeText={(text) => handleChange("newPassword", text)}
+                    autoCapitalize="none"
+                    autoCorrect={false}
                   />
-                ) : null
-              }
-            />
-          </Animated.View>
+                  {isEditingPass && (
+                    <TouchableOpacity onPress={() => setShowPw(!showPw)} style={s.eyeIcon}>
+                      <Ionicons name={showPw ? "eye-off" : "eye"} size={18} color={T.action} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+                {isEditingPass && (
+                  <View style={s.meterContainer}>
+                    <View style={s.meterBg}>
+                      <Animated.View style={[s.meterFill, {
+                        width: meterAnim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
+                        backgroundColor: STRICT_REGEX.test(draftData.newPassword) ? T.action : T.red,
+                      }]} />
+                    </View>
+                    <Text style={s.strengthText}>
+                      {STRICT_REGEX.test(draftData.newPassword) ? "Strong" : "Weak"}
+                    </Text>
+                  </View>
+                )}
+              </View>
 
-          {error ? <ErrorBanner text={error} /> : null}
+              <RenderInput
+                label="Confirm New Password" value={draftData.confirmPassword} field="confirmPassword"
+                secure placeholder="Re-type new password"
+                isEditing={isEditingPass} handleChange={handleChange}
+                showPw={showPw} togglePw={() => setShowPw(!showPw)}
+                rightIcon={
+                  draftData.confirmPassword.length > 0 && isEditingPass ? (
+                    <Ionicons
+                      name={passwordsMatch ? "checkmark-circle" : "close-circle"}
+                      size={16}
+                      color={passwordsMatch ? T.green800 : T.red}
+                    />
+                  ) : null
+                }
+              />
+            </Animated.View>
 
-          <AnimatedPressable style={s.saveBtn} onPress={handleInitialSave} disabled={loading}>
-            <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.saveBtnGrad}>
+            {error ? <ErrorBanner text={error} /> : null}
+
+            <AnimatedPressable style={s.saveBtn} onPress={handleInitialSave} disabled={loading}>
               {loading ? (
                 <ActivityIndicator color={T.white} />
               ) : (
@@ -1005,210 +953,226 @@ if (Device.isDevice) {
                   <Text style={s.saveBtnText}>Save All Changes</Text>
                 </>
               )}
-            </LinearGradient>
-          </AnimatedPressable>
+            </AnimatedPressable>
 
-          <AnimatedPressable style={s.logoutBtn} onPress={handleLogout}>
-            <Ionicons name="log-out-outline" size={17} color={T.red} style={{ marginRight: 8 }} />
-            <Text style={s.logoutBtnText}>Logout Account</Text>
-          </AnimatedPressable>
+            <AnimatedPressable style={s.logoutBtn} onPress={handleLogout}>
+              <Ionicons name="log-out-outline" size={17} color={T.red} style={{ marginRight: 8 }} />
+              <Text style={s.logoutBtnText}>Logout Account</Text>
+            </AnimatedPressable>
 
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
 
-      {/* ── Confirm Password Modal ── */}
-      <Modal visible={showPwConfirmModal} transparent animationType="fade">
-        <View style={s.modalOverlay}>
-          <View style={s.modalCard}>
-            <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 3, borderRadius: 2, marginBottom: 20 }} />
-            <View style={s.modalIconWrap}>
-              <Ionicons name="shield-checkmark" size={28} color={T.green800} />
-            </View>
-            <Text style={s.modalTitle}>Confirm Password</Text>
-            <Text style={s.modalSub}>Enter your password to save changes.</Text>
-            <View style={[s.inputWrapper, { width: "100%", marginTop: 14 }]}>
-              <TextInput
-                style={s.inputField}
-                placeholder="Your password"
-                placeholderTextColor={T.mutedLt}
-                secureTextEntry={!confirmPwVisible}
-                value={confirmPw}
-                onChangeText={setConfirmPw}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <TouchableOpacity onPress={() => setConfirmPwVisible(v => !v)} style={s.eyeIcon}>
-                <Ionicons name={confirmPwVisible ? "eye-off" : "eye"} size={18} color={T.green800} />
+        {/* ── Confirm Password Modal ── */}
+        <Modal visible={showPwConfirmModal} transparent animationType="fade">
+          <View style={s.modalOverlay}>
+            <View style={s.modalCard}>
+              <IconChip name="shield-checkmark" size={52} color={T.action} bg={T.green50} />
+              <Text style={s.modalTitle}>Confirm password</Text>
+              <Text style={s.modalSub}>Enter your password to save changes.</Text>
+              <View style={[s.inputWrapper, { width: "100%", marginTop: 8 }]}>
+                <TextInput
+                  style={s.inputField}
+                  placeholder="Your password"
+                  placeholderTextColor={T.mutedLt}
+                  secureTextEntry={!confirmPwVisible}
+                  value={confirmPw}
+                  onChangeText={setConfirmPw}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity onPress={() => setConfirmPwVisible(v => !v)} style={s.eyeIcon}>
+                  <Ionicons name={confirmPwVisible ? "eye-off" : "eye"} size={18} color={T.action} />
+                </TouchableOpacity>
+              </View>
+              {error ? (
+                <View style={[s.errorBox, { width: "100%", marginTop: 10, marginBottom: 0 }]}>
+                  <Text style={s.errorText}>{error}</Text>
+                </View>
+              ) : null}
+              <AnimatedPressable
+                style={[s.saveBtn, { marginTop: 16, width: "100%", opacity: loading ? 0.7 : 1 }]}
+                onPress={confirmPasswordAndSave} disabled={loading}
+              >
+                {loading ? <ActivityIndicator color={T.white} /> : <Text style={s.saveBtnText}>Save Changes</Text>}
+              </AnimatedPressable>
+              <TouchableOpacity onPress={() => { setShowPwConfirmModal(false); setConfirmPw(""); }} style={{ marginTop: 14 }}>
+                <Text style={s.cancelTxt}>Cancel</Text>
               </TouchableOpacity>
             </View>
-            {error ? (
-              <View style={[s.errorBox, { width: "100%", marginTop: 10 }]}>
-                <Text style={s.errorText}>{error}</Text>
-              </View>
-            ) : null}
-            <AnimatedPressable
-              style={[s.saveBtn, { marginTop: 16, width: "100%", opacity: loading ? 0.7 : 1 }]}
-              onPress={confirmPasswordAndSave} disabled={loading}
-            >
-              <LinearGradient colors={[T.green800, T.teal600]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.saveBtnGrad}>
-                {loading ? <ActivityIndicator color={T.white} /> : <Text style={s.saveBtnText}>Save Changes</Text>}
-              </LinearGradient>
-            </AnimatedPressable>
-            <TouchableOpacity onPress={() => { setShowPwConfirmModal(false); setConfirmPw(""); }} style={{ marginTop: 14 }}>
-              <Text style={s.cancelTxt}>Cancel</Text>
-            </TouchableOpacity>
           </View>
-        </View>
-      </Modal>
+        </Modal>
 
-      {/* ── Logout Modal ── */}
-      <Modal visible={showLogoutCard} transparent animationType="fade">
-        <View style={s.modalOverlay}>
-          <View style={s.modalCard}>
-            <View style={{ height: 3, borderRadius: 2, marginBottom: 20, backgroundColor: T.red }} />
-            <View style={[s.modalIconWrap, { backgroundColor: '#FFF1F1', borderColor: '#FFCDD2' }]}>
-              <Ionicons name="log-out-outline" size={28} color={T.red} />
-            </View>
-            <Text style={[s.modalTitle, { color: T.red }]}>Log out?</Text>
-            <Text style={s.modalSub}>You will be signed out of your account.</Text>
-            <AnimatedPressable
-              style={[s.saveBtn, { marginTop: 16, width: "100%" }]}
-              onPress={() => { setShowLogoutCard(false); forceLogout(); }}
-            >
-              <LinearGradient colors={['#EF4444', '#DC2626']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.saveBtnGrad}>
+        {/* ── Logout Modal ── */}
+        <Modal visible={showLogoutCard} transparent animationType="fade">
+          <View style={s.modalOverlay}>
+            <View style={s.modalCard}>
+              <IconChip name="log-out-outline" size={52} color={T.red} bg={T.redBg} />
+              <Text style={[s.modalTitle, { color: T.red }]}>Log out?</Text>
+              <Text style={s.modalSub}>You will be signed out of your account.</Text>
+              <AnimatedPressable
+                style={[s.saveBtn, { marginTop: 12, width: "100%", backgroundColor: T.red }]}
+                onPress={() => { setShowLogoutCard(false); forceLogout(); }}
+              >
                 <Text style={s.saveBtnText}>Logout</Text>
-              </LinearGradient>
-            </AnimatedPressable>
-            <TouchableOpacity onPress={() => setShowLogoutCard(false)} style={{ marginTop: 14 }}>
-              <Text style={s.cancelTxt}>Cancel</Text>
-            </TouchableOpacity>
+              </AnimatedPressable>
+              <TouchableOpacity onPress={() => setShowLogoutCard(false)} style={{ marginTop: 14 }}>
+                <Text style={s.cancelTxt}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </Modal>
-    </View>
+        </Modal>
+      </View>
     </>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: T.bg },
+  root: { flex: 1, backgroundColor: T.page },
 
-  // Header
-  header: {
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-    overflow: 'hidden',
+  // Top bar
+  topBar: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 18, paddingBottom: 12,
+    backgroundColor: T.white, borderBottomWidth: 1, borderBottomColor: T.border,
   },
-  headerTop:      { flexDirection: 'row', alignItems: 'center' },
-  eyebrow:        { fontSize: 9, color: 'rgba(255,255,255,0.65)', letterSpacing: 2.2, fontFamily: BOLD },
-  headerName:     { fontSize: 19, color: T.white, letterSpacing: -.4, marginTop: 2, fontFamily: BOLD },
-  headerRole:     { fontSize: 11, color: 'rgba(255,255,255,0.75)', fontFamily: MONO, marginTop: 2 },
+  sqBtn: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.white,
+    borderWidth: 1, borderColor: T.border2, alignItems: 'center', justifyContent: 'center',
+  },
+  bellWrap: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: T.green800,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  pageTitle: { fontSize: 20, color: T.ink, letterSpacing: -.5, fontFamily: BOLD },
+  pageSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
 
-  avatarWrap:     { alignItems: 'center', justifyContent: 'center' },
-  avatarRing:     { width: 60, height: 60, borderRadius: 18, padding: 2, alignItems: 'center', justifyContent: 'center' },
-  avatarInner:    { width: 54, height: 54, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
-  avatarInitials: { fontSize: 20, color: T.gold2, fontFamily: BOLD },
-
-  liveChip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, paddingHorizontal: 11, paddingVertical: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
-  liveTxt:  { fontSize: 9, color: T.white, letterSpacing: 1.5, fontFamily: BOLD },
+  // Headings
+  headBar: { width: 5, height: 22, borderRadius: 3, backgroundColor: T.action, marginRight: 10 },
+  headTitle: { fontSize: 15, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  headSub: { fontSize: 10.5, color: T.muted, marginTop: 1, fontFamily: MONO },
 
   // Success banner
-  successCard:  { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ECFDF5', borderColor: '#BBF7D0', borderWidth: 1, marginHorizontal: 18, marginTop: 12, padding: 12, borderRadius: 14 },
-  successTitle: { fontSize: 13, color: '#065F46', fontFamily: BOLD },
-  successSub:   { fontSize: 11, color: '#065F46', marginTop: 2, fontFamily: MONO },
-
-  scroll: { padding: 18 },
-
-  // Order card
-  orderCard: {
-    backgroundColor: T.white, borderRadius: 18, marginBottom: 18,
-    padding: 16, borderWidth: 1, borderColor: T.border,
-    shadowColor: T.green800, shadowOffset: { width: 0, height: 3 }, shadowOpacity: .06, shadowRadius: 8, elevation: 3,
-    overflow: 'hidden',
+  successCard: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#ECFDF5',
+    borderColor: '#BBF7D0', borderWidth: 1, borderLeftWidth: 4, borderLeftColor: T.action,
+    marginHorizontal: 18, marginTop: 12, padding: 12, borderRadius: 14,
   },
-  orderSteps:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
-  orderStep:      { flex: 1, alignItems: 'center', gap: 6 },
-  orderIconWrap:  { position: 'relative', alignItems: 'center', justifyContent: 'center' },
-  orderIconBg:    { width: 46, height: 46, borderRadius: 14, backgroundColor: T.green50, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: T.green100 },
-  orderBadge:     { position: 'absolute', top: -4, right: -4, backgroundColor: T.red, borderRadius: 8, minWidth: 16, height: 16, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
-  orderBadgeText: { color: T.white, fontSize: 10, fontFamily: BOLD },
-  orderStepLabel: { fontSize: 10, color: T.muted, textAlign: 'center', fontFamily: BOLD, textTransform: 'uppercase', letterSpacing: .4 },
-  orderStepCount: { fontSize: 14, color: T.green800, fontFamily: BOLD },
-  orderDivider:   { width: 1, height: 44, backgroundColor: T.border, marginHorizontal: 4 },
+  successTitle: { fontSize: 13, color: '#065F46', fontFamily: BOLD },
+  successSub: { fontSize: 11, color: '#065F46', marginTop: 2, fontFamily: MONO },
 
-  // Content cards
-  card: { backgroundColor: T.white, borderRadius: 18, padding: 17, marginBottom: 4, borderWidth: 1, borderColor: T.border, shadowColor: T.green800, shadowOffset: { width: 0, height: 3 }, shadowOpacity: .05, shadowRadius: 8, elevation: 3 },
+  scroll: { padding: 18, paddingBottom: 60 },
 
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
-  editBtn:       { paddingHorizontal: 13, paddingVertical: 6, borderRadius: 20, borderWidth: 1.2, borderColor: T.green800 },
-  editBtnActive: { backgroundColor: T.green800, borderColor: T.green800 },
-  editBtnText:   { color: T.green800, fontSize: 10, fontFamily: BOLD },
+  // Cards
+  card: {
+    backgroundColor: T.white, borderRadius: 14, padding: 16, marginBottom: 14,
+    borderWidth: 1, borderColor: T.border,
+  },
 
-  row:          { flexDirection: 'row', justifyContent: 'space-between' },
-  inputGroup:   { marginBottom: 12 },
-  label:        { fontSize: 10, color: T.mutedLt, marginBottom: 5, letterSpacing: .6, fontFamily: BOLD, textTransform: 'uppercase' },
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.white, borderWidth: 1.2, borderColor: T.border, borderRadius: 12, paddingHorizontal: 12 },
-  inputWrapperFocused: { borderColor: T.green700, backgroundColor: T.white },
-  inputField:   { flex: 1, paddingVertical: 11, fontSize: 13.5, color: T.ink, fontFamily: MONO },
-  disabledInput:{ backgroundColor: T.green50, borderColor: T.green100 },
-  eyeIcon:      { padding: 5 },
+  // Profile summary
+  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 60, height: 60, borderRadius: 18, backgroundColor: '#12200c', alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { fontSize: 22, color: '#d7f08a', fontFamily: BOLD },
+  profileName: { fontSize: 17, color: T.ink, letterSpacing: -.3, fontFamily: BOLD },
+  profileRole: { fontSize: 11.5, color: T.muted, fontFamily: MONO, marginTop: 2 },
+  pill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: T.green50,
+    borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: T.green100,
+  },
+  pillTxt: { fontSize: 10.5, color: T.green800, fontFamily: BOLD },
 
-  divider: { height: 1, backgroundColor: T.border, marginVertical: 18 },
+  // Orders
+  viewAll: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  viewAllTxt: { fontSize: 11.5, color: T.action, fontFamily: BOLD },
+  orderSteps: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  orderStep: { flex: 1, alignItems: 'center', gap: 6 },
+  orderIconWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  orderIconBg: {
+    width: 44, height: 44, borderRadius: 13, backgroundColor: T.green50,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: T.green100,
+  },
+  orderBadge: {
+    position: 'absolute', top: -5, right: -5, backgroundColor: T.red, borderRadius: 8, minWidth: 16, height: 16,
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3, borderWidth: 1.5, borderColor: T.white,
+  },
+  orderBadgeText: { color: T.white, fontSize: 9.5, fontFamily: BOLD },
+  orderStepLabel: { fontSize: 11, color: T.muted, textAlign: 'center', fontFamily: MONO },
+  orderStepCount: { fontSize: 15, color: T.ink, fontFamily: BOLD },
+  orderDivider: { width: 1, height: 44, backgroundColor: T.green100, marginHorizontal: 4 },
 
-  meterContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 7 },
-  meterBg:        { flex: 1, height: 4, backgroundColor: T.green100, borderRadius: 2, marginRight: 8 },
-  meterFill:      { height: '100%', borderRadius: 2 },
-  strengthText:   { fontSize: 10, width: 45, color: T.muted, fontFamily: BOLD },
+  // Buttons in card headers
+  editBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: T.action, backgroundColor: T.white, minWidth: 56, alignItems: 'center' },
+  editBtnActive: { backgroundColor: T.action, borderColor: T.action },
+  editBtnText: { color: T.action, fontSize: 11, fontFamily: BOLD },
+
+  // Inputs
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  inputGroup: { marginBottom: 12 },
+  label: { fontSize: 10, color: T.muted, marginBottom: 5, letterSpacing: .7, fontFamily: BOLD, textTransform: 'uppercase' },
+  inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.white, borderWidth: 1, borderColor: T.border2, borderRadius: 12, paddingHorizontal: 12 },
+  inputWrapperFocused: { borderColor: T.action, backgroundColor: T.white },
+  inputField: { flex: 1, paddingVertical: 11, fontSize: 13.5, color: T.ink, fontFamily: MONO },
+  disabledInput: { backgroundColor: T.chip, borderColor: T.border },
+  eyeIcon: { padding: 5 },
+
+  meterContainer: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  meterBg: { flex: 1, height: 4, backgroundColor: T.green100, borderRadius: 2, marginRight: 8 },
+  meterFill: { height: '100%', borderRadius: 2 },
+  strengthText: { fontSize: 10.5, width: 46, color: T.muted, fontFamily: BOLD },
 
   pwHintError: { fontSize: 10.5, color: T.red, marginTop: -6, marginBottom: 10, fontFamily: BOLD },
-  pwHintOk:    { fontSize: 10.5, color: T.green800, marginTop: -6, marginBottom: 10, fontFamily: BOLD },
+  pwHintOk: { fontSize: 10.5, color: T.green800, marginTop: -6, marginBottom: 10, fontFamily: BOLD },
 
-  errorBox:  { flexDirection: 'row', alignItems: 'center', backgroundColor: T.redBg, padding: 10, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: T.red, marginBottom: 14 },
+  errorBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.redBg, padding: 10, borderRadius: 12, borderLeftWidth: 3, borderLeftColor: T.red, marginBottom: 14 },
   errorText: { color: T.red, fontSize: 12, flex: 1, fontFamily: BOLD },
 
-  saveBtn:     { borderRadius: 14, overflow: 'hidden', marginTop: 8 },
-  saveBtnGrad: { paddingVertical: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
-  saveBtnText: { color: T.white, fontSize: 14, letterSpacing: .2, fontFamily: BOLD },
-
-  logoutBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 14, borderRadius: 14, marginTop: 12, borderWidth: 1.2, borderColor: T.red, marginBottom: 28 },
+  // Save / logout
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: T.action, borderRadius: 14, paddingVertical: 15, marginTop: 4 },
+  saveBtnText: { color: T.white, fontSize: 14, fontFamily: BOLD },
+  logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 14, borderRadius: 14, marginTop: 12, borderWidth: 1, borderColor: T.redBorder, backgroundColor: T.white, marginBottom: 12 },
   logoutBtnText: { color: T.red, fontSize: 13.5, fontFamily: BOLD },
 
   // Modals
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,54,34,0.55)', justifyContent: 'center', alignItems: 'center' },
-  modalCard:    { width: width * 0.88, backgroundColor: T.white, borderRadius: 22, padding: 24, alignItems: 'center', overflow: 'hidden' },
-  modalIconWrap:{ width: 54, height: 54, borderRadius: 16, backgroundColor: T.green50, borderWidth: 1, borderColor: T.green100, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  modalTitle:   { fontSize: 17, color: T.ink, letterSpacing: -.3, fontFamily: BOLD },
-  modalSub:     { fontSize: 12, color: T.muted, textAlign: 'center', marginVertical: 8, lineHeight: 18, fontFamily: MONO },
-  cancelTxt:    { color: T.mutedLt, fontSize: 12, fontFamily: BOLD },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,30,10,0.5)', justifyContent: 'center', alignItems: 'center' },
+  modalCard: { width: width * 0.88, backgroundColor: T.white, borderRadius: 20, padding: 22, alignItems: 'center', overflow: 'hidden' },
+  modalTitle: { fontSize: 17, color: T.ink, letterSpacing: -.3, marginTop: 14, fontFamily: BOLD },
+  modalSub: { fontSize: 12, color: T.muted, textAlign: 'center', marginVertical: 8, lineHeight: 18, fontFamily: MONO },
+  cancelTxt: { color: T.muted, fontSize: 12.5, fontFamily: BOLD },
 
   // Map picker (Address field)
   miniMapCard: { height: 155, borderRadius: 14, borderWidth: 1, borderColor: T.border, overflow: 'hidden', position: 'relative' },
-  mapExpandOverlay: { position: 'absolute', inset: 0, borderRadius: 14 },
-  mapExpandHint: { position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
-  mapExpandTxt: { color: T.white, fontSize: 11, fontFamily: BOLD },
-  locBtn: { position: 'absolute', bottom: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: T.green800, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
+  mapExpandOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  mapExpandHint: {
+    position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: T.white, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: T.border2,
+  },
+  mapExpandTxt: { color: T.ink, fontSize: 11, fontFamily: BOLD },
+  locBtn: {
+    position: 'absolute', bottom: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: T.action, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
+  },
   locBtnTxt: { color: T.white, fontSize: 11, fontFamily: BOLD },
 
   // Full map
-  fullMapOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, flex: 1 },
-  fullMapHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: T.green800, paddingTop: Platform.OS === 'ios' ? 54 : 32, paddingBottom: 14, paddingHorizontal: 18 },
-  fullMapBack: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
-  fullMapTitle: { fontSize: 15, color: T.white, letterSpacing: 0.2, fontFamily: BOLD },
-  fullMapDone: { backgroundColor: T.yellow, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
-  fullMapDoneTxt: { fontSize: 13, color: T.green900, fontFamily: BOLD },
-  fullMapBottom: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.white, paddingHorizontal: 18, paddingVertical: 16, borderTopWidth: 1, borderTopColor: T.border, paddingBottom: Platform.OS === 'ios' ? 32 : 16 },
+  fullMapOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999, flex: 1, backgroundColor: T.white },
+  fullMapHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: T.white,
+    paddingTop: Platform.OS === 'ios' ? 54 : 32, paddingBottom: 12, paddingHorizontal: 18,
+    borderBottomWidth: 1, borderBottomColor: T.border,
+  },
+  fullMapTitle: { fontSize: 16, color: T.ink, letterSpacing: -.2, fontFamily: BOLD },
+  fullMapDone: { backgroundColor: T.action, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12 },
+  fullMapDoneTxt: { fontSize: 13, color: T.white, fontFamily: BOLD },
+  fullMapBottom: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.white,
+    paddingHorizontal: 18, paddingVertical: 14, borderTopWidth: 1, borderTopColor: T.border,
+    paddingBottom: Platform.OS === 'ios' ? 32 : 16,
+  },
   fullMapAddress: { flex: 1, fontSize: 13, color: T.ink, fontFamily: MONO },
-  fullMapLocBtn: { position: 'absolute', bottom: Platform.OS === 'ios' ? 110 : 90, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: T.green800, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 5 },
-    backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.35)",
-    marginRight: 12,
+  fullMapLocBtn: {
+    position: 'absolute', bottom: Platform.OS === 'ios' ? 116 : 96, right: 16, width: 44, height: 44,
+    borderRadius: 14, backgroundColor: T.action, alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 5,
   },
 });
